@@ -10,20 +10,44 @@
 
 ## Стек
 
-- Разное
+- Node.js 22, Fastify, TypeScript.
+- React, Vite, Ant Design.
+- TypeSpec → OpenAPI → openapi-typescript + openapi-fetch.
 
 ## Установка
-
-<!-- Опишите установку: клонирование, зависимости, переменные окружения -->
 
 ```bash
 git clone https://github.com/Timur-P/ai-for-developers-project-386.git
 cd ai-for-developers-project-386
+npm install
 ```
 
 ## Использование
 
-<!-- Добавьте примеры запуска и запись asciinema — именно это смотрит работодатель -->
+Для локальной разработки:
+
+```bash
+npm run dev
+```
+
+Frontend доступен на http://localhost:5173, backend — на http://localhost:3000.
+
+Проверки и production-сборка:
+
+```bash
+npm run lint
+npm run typecheck
+npm test
+npm run build
+```
+
+Запуск в Docker:
+
+```bash
+docker compose up --build
+```
+
+Приложение будет доступно на http://localhost:3000.
 
 ---
 

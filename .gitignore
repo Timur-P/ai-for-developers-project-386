@@ -1,0 +1,11 @@
+node_modules/
+dist/
+*.tsbuildinfo
+.vite/
+coverage/
+tsp-output/
+*.log
+.env
+frontend/src/client/api.d.ts
+frontend/dist/
+backend/dist/

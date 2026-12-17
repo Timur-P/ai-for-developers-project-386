@@ -1,0 +1,9 @@
+node_modules
+dist
+*.tsbuildinfo
+.vite
+coverage
+.git
+.env
+*.log
+frontend/src/client/api.d.ts
