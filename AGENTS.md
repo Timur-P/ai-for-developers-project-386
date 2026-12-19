@@ -3,6 +3,20 @@
 ## Project
 - Учебный проект Хекслета «Календарь звонков» (бронирование календаря). Не переименовывать репозиторий и `.github/workflows/hexlet-check.yml` — на них завязаны автотесты Хекслета.
 
+## Agent skills
+
+### Issue tracker
+
+Issues and specs are tracked in this repository's GitHub Issues. See `docs/agents/issue-tracker.md`.
+
+### Triage labels
+
+The five canonical triage roles use their default label names. See `docs/agents/triage-labels.md`.
+
+### Domain docs
+
+Single-context layout with a root `GLOSSARY.md` and `docs/adr/`. See `docs/agents/domain.md`.
+
 ## Стек
 - Backend: Node.js 22.20.0, Fastify 5, TypeScript. Исходники — `backend/src/`, точки входа — `src/server.ts` и `src/app.ts`.
 - Frontend: React + Vite + Material UI (MUI), инициализирован через Vite (React/TS).
