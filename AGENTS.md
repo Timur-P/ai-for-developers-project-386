@@ -4,10 +4,10 @@
 - Учебный проект Хекслета «Календарь звонков» (бронирование календаря). Не переименовывать репозиторий и `.github/workflows/hexlet-check.yml` — на них завязаны автотесты Хекслета.
 
 ## Стек
-- Backend: Node.js 22, Fastify 5, TypeScript. Исходники — `backend/src/`, точки входа — `src/server.ts` и `src/app.ts`.
+- Backend: Node.js 22.20.0, Fastify 5, TypeScript. Исходники — `backend/src/`, точки входа — `src/server.ts` и `src/app.ts`.
 - Frontend: React + Vite + Material UI (MUI), инициализирован через Vite (React/TS).
 - Контракт API: TypeSpec → OpenAPI → openapi-typescript + openapi-fetch.
-- Версии зависимостей backend фиксируются без `^`/`~`; общий lockfile npm workspaces — корневой `package-lock.json`.
+- Прямые зависимости всех workspace фиксируются без `^`/`~`; общий lockfile npm workspaces — корневой `package-lock.json`.
 
 ## Команды
 - `npm install` — установка зависимостей всех workspace из корня.
@@ -30,6 +30,7 @@
 - `.github/workflows/hexlet-check.yml` запускается на каждый push/tag и вызывает `hexlet/project-action@release` с секретом `HEXLET_ID`. Не удалять и не редактировать.
 
 ## Правила для агента
+- Все коммиты оформляются по Conventional Commits (`feat:`, `fix:`, `chore:`, `docs:` и т.д.). Пример: `feat: add booking form`.
 - Не менять имя репозитория и путь к workflow Хекслета.
 - Любые изменения проверять сборкой (`npm run build`) перед коммитом.
 - Не добавлять тяжёлые зависимости без явной необходимости; Material UI (MUI) — единственный UI-кит.
