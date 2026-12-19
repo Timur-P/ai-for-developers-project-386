@@ -1,23 +1,9 @@
-import { Button, Card, Space } from 'antd'
-import { client } from './client'
+import { Typography } from '@mui/material'
 
 export default function App() {
   return (
-    <Card title="Календарь звонков">
-      <Space>
-        <Button
-          onClick={async () => {
-            const { data, error } = await client.GET('/api/health')
-            if (error) {
-              console.error('API error', error)
-              return
-            }
-            console.log('API health:', data)
-          }}
-        >
-          Проверить API
-        </Button>
-      </Space>
-    </Card>
+    <Typography component="h1" variant="h4">
+      Календарь звонков
+    </Typography>
   )
 }

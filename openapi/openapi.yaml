@@ -4,7 +4,7 @@ info:
   version: 0.0.0
 tags: []
 paths:
-  /api/health:
+  /health:
     get:
       operationId: health
       parameters: []
@@ -21,11 +21,8 @@ components:
       type: object
       required:
         - status
-        - service
       properties:
         status:
-          type: string
-        service:
           type: string
 servers:
   - url: http://localhost:3000

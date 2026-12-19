@@ -11,7 +11,7 @@
 ## Стек
 
 - Node.js 22, Fastify, TypeScript.
-- React, Vite, Ant Design.
+- React, Vite, Material UI (MUI).
 - TypeSpec → OpenAPI → openapi-typescript + openapi-fetch.
 
 ## Установка

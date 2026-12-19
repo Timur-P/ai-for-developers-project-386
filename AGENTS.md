@@ -4,13 +4,27 @@
 - Учебный проект Хекслета «Календарь звонков» (бронирование календаря). Не переименовывать репозиторий и `.github/workflows/hexlet-check.yml` — на них завязаны автотесты Хекслета.
 
 ## Стек
-- Стандартный React + Vite + Ant Design (antd). Инициализируйте проект через `vite` (React/TS), добавьте `antd` как зависимость.
+- Backend: Node.js 22, Fastify 5, TypeScript. Исходники — `backend/src/`, точки входа — `src/server.ts` и `src/app.ts`.
+- Frontend: React + Vite + Material UI (MUI), инициализирован через Vite (React/TS).
+- Контракт API: TypeSpec → OpenAPI → openapi-typescript + openapi-fetch.
+- Версии зависимостей backend фиксируются без `^`/`~`; общий lockfile npm workspaces — корневой `package-lock.json`.
 
-## Команды (ожидаемые)
-- `npm install` — установка зависимостей.
-- `npm run dev` — dev-сервер Vite.
-- `npm run build` — production-сборка Vite.
-- `npm run lint` / `npm run typecheck` — если добавлены; держите порядок `lint -> typecheck -> test`.
+## Команды
+- `npm install` — установка зависимостей всех workspace из корня.
+- `npm run dev` — одновременный запуск frontend и backend.
+- `npm run dev:server` — backend в watch-режиме на `http://localhost:3000`.
+- `npm run build` — генерация OpenAPI/SDK и production-сборка frontend/backend.
+- `npm run lint` — ESLint и проверка форматирования Prettier для frontend/backend.
+- `npm run typecheck` — генерация OpenAPI/SDK и проверка типов frontend/backend через `tsc`.
+- `npm run test` — Vitest для frontend и backend; сейчас один smoke-тест healthcheck backend.
+- `npm run check` — строго последовательный запуск `lint -> typecheck -> test`; любая ошибка завершает команду с ненулевым кодом.
+
+### Backend
+- `npm run dev -w backend` — запуск с перезагрузкой через `tsx watch`.
+- `npm run build -w backend` — компиляция TypeScript в `backend/dist/`.
+- `npm run start -w backend` — запуск собранного `dist/server.js`.
+- `npm run typecheck -w backend` — проверка типов без генерации JS.
+- Healthcheck: `GET http://localhost:3000/health` → `200 {"status":"ok"}`.
 
 ## CI
 - `.github/workflows/hexlet-check.yml` запускается на каждый push/tag и вызывает `hexlet/project-action@release` с секретом `HEXLET_ID`. Не удалять и не редактировать.
@@ -18,7 +32,7 @@
 ## Правила для агента
 - Не менять имя репозитория и путь к workflow Хекслета.
 - Любые изменения проверять сборкой (`npm run build`) перед коммитом.
-- Не добавлять тяжёлые зависимости без явной необходимости; antd — единственный UI-кит.
+- Не добавлять тяжёлые зависимости без явной необходимости; Material UI (MUI) — единственный UI-кит.
 
 ## Что не делать
 - Не писать общие советы по React/JS — они очевидны из стека.

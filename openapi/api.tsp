@@ -8,9 +8,8 @@ namespace CallCalendar;
 
 model Health {
   status: string;
-  service: string;
 }
 
 @get
-@route("/api/health")
+@route("/health")
 op health(): Health;
