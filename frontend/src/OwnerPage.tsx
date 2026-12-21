@@ -8,6 +8,7 @@ import {
 } from './client'
 import OwnerMeetingTypesPage from './OwnerMeetingTypesPage'
 import OwnerMeetingTypeForm from './OwnerMeetingTypeForm'
+import OwnerPasswordForm from './OwnerPasswordForm'
 import { navigate } from './navigation'
 
 export default function OwnerPage() {
@@ -67,6 +68,18 @@ export default function OwnerPage() {
       </Typography>
       <Typography>Вошли как {session.login}</Typography>
       {actionError && <Typography role="alert">{actionError}</Typography>}
+      <OwnerPasswordForm
+        csrfToken={session.csrfToken}
+        onSuccess={(csrfToken) => {
+          setSession((current) =>
+            current ? { ...current, csrfToken } : current,
+          )
+        }}
+        onUnauthenticated={() => {
+          setSession(undefined)
+          navigate('/login', true)
+        }}
+      />
       <Button
         variant="outlined"
         disabled={loggingOut}
