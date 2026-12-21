@@ -11,6 +11,7 @@ import OwnerMeetingTypesPage from './OwnerMeetingTypesPage'
 import OwnerMeetingTypeForm from './OwnerMeetingTypeForm'
 import OwnerMeetingTypeEditForm from './OwnerMeetingTypeEditForm'
 import OwnerPasswordForm from './OwnerPasswordForm'
+import OwnerBookingsPage from './OwnerBookingsPage'
 import { navigate } from './navigation'
 
 export default function OwnerPage() {
@@ -99,6 +100,7 @@ export default function OwnerPage() {
       >
         Настроить доступность
       </Button>
+      <OwnerBookingsPage onSessionExpired={expireSession} />
       {actionError && <Typography role="alert">{actionError}</Typography>}
       <OwnerPasswordForm
         csrfToken={session.csrfToken}

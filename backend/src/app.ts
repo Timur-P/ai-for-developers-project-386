@@ -14,6 +14,7 @@ import { ownerSessionRoutes } from './routes/ownerSession.js'
 import { availabilityRoutes } from './routes/availability.js'
 import { ownerMeetingTypeRoutes } from './routes/ownerMeetingTypes.js'
 import { bookingRoutes } from './routes/bookings.js'
+import { ownerBookingRoutes } from './routes/ownerBookings.js'
 
 interface BuildAppOptions {
   databasePath?: string
@@ -97,6 +98,10 @@ export async function buildApp(options: BuildAppOptions = {}) {
     now: options.now ?? Date.now,
   })
   app.register(bookingRoutes, {
+    database,
+    now: options.now ?? Date.now,
+  })
+  app.register(ownerBookingRoutes, {
     database,
     now: options.now ?? Date.now,
   })

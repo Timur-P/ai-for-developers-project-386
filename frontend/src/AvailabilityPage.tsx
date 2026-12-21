@@ -862,7 +862,10 @@ export default function AvailabilityPage({
           <Alert
             severity="success"
             action={
-              <Button color="inherit" onClick={() => navigate('/owner')}>
+              <Button
+                color="inherit"
+                onClick={() => navigate('/owner?view=upcoming')}
+              >
                 Проверить предстоящие встречи
               </Button>
             }

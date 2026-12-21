@@ -599,6 +599,89 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/AvailabilityInput'
+  /api/owner/bookings:
+    get:
+      operationId: listOwnerBookings
+      parameters:
+        - name: view
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/OwnerBookingView'
+          explode: false
+        - name: cursor
+          in: query
+          required: false
+          schema:
+            type: string
+            minLength: 1
+          explode: false
+      responses:
+        '200':
+          description: The request has succeeded.
+          headers:
+            Cache-Control:
+              required: true
+              schema:
+                type: string
+                enum:
+                  - no-store
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OwnerBookingCollection'
+        '400':
+          description: The server could not understand the request due to invalid syntax.
+          headers:
+            Cache-Control:
+              required: true
+              schema:
+                type: string
+                enum:
+                  - no-store
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Access is unauthorized.
+          headers:
+            Cache-Control:
+              required: true
+              schema:
+                type: string
+                enum:
+                  - no-store
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: Client error
+          headers:
+            Cache-Control:
+              required: true
+              schema:
+                type: string
+                enum:
+                  - no-store
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Server error
+          headers:
+            Cache-Control:
+              required: true
+              schema:
+                type: string
+                enum:
+                  - no-store
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
   /api/owner/meeting-types:
     get:
       operationId: listOwnerMeetingTypes
@@ -1933,6 +2016,69 @@ components:
       enum:
         - active
         - archived
+    OwnerBooking:
+      type: object
+      required:
+        - id
+        - meetingType
+        - meetingTypeSnapshot
+        - guest
+        - startAt
+        - endAt
+        - createdAt
+        - status
+      properties:
+        id:
+          type: string
+          format: uuid
+        meetingType:
+          $ref: '#/components/schemas/OwnerBookingMeetingType'
+        meetingTypeSnapshot:
+          $ref: '#/components/schemas/MeetingTypeSnapshot'
+        guest:
+          $ref: '#/components/schemas/OwnerGuest'
+        startAt:
+          type: string
+          format: date-time
+        endAt:
+          type: string
+          format: date-time
+        createdAt:
+          type: string
+          format: date-time
+        status:
+          type: string
+          enum:
+            - confirmed
+    OwnerBookingCollection:
+      type: object
+      required:
+        - items
+        - nextCursor
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/OwnerBooking'
+        nextCursor:
+          type: string
+          nullable: true
+    OwnerBookingMeetingType:
+      type: object
+      required:
+        - id
+        - status
+      properties:
+        id:
+          type: string
+          format: uuid
+        status:
+          $ref: '#/components/schemas/MeetingTypeStatus'
+    OwnerBookingView:
+      type: string
+      enum:
+        - upcoming
+        - past
     OwnerCredentials:
       type: object
       required:
@@ -1947,6 +2093,29 @@ components:
           type: string
           minLength: 1
           maxLength: 128
+    OwnerGuest:
+      type: object
+      required:
+        - name
+        - phone
+        - email
+        - comment
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+        phone:
+          type: string
+          minLength: 1
+        email:
+          type: string
+          nullable: true
+          maxLength: 254
+        comment:
+          type: string
+          nullable: true
+          maxLength: 1000
     OwnerMeetingType:
       type: object
       required:
