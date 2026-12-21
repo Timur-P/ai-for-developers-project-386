@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Button, Container, Typography } from '@mui/material'
 import BookingPage from './BookingPage'
 import HomePage from './HomePage'
@@ -6,6 +6,7 @@ import LoginPage from './LoginPage'
 import OwnerPage from './OwnerPage'
 import { getMeetingTypes } from './client'
 import type { MeetingType } from './meetingTypes'
+import { confirmNavigation } from './navigation'
 
 function getSelectedMeetingTypeId() {
   if (window.location.pathname !== '/booking') {
@@ -17,9 +18,20 @@ function getSelectedMeetingTypeId() {
 
 export default function App() {
   const [pathname, setPathname] = useState(window.location.pathname)
+  const currentLocation = useRef(
+    `${window.location.pathname}${window.location.search}${window.location.hash}`,
+  )
 
   useEffect(() => {
-    const syncWithLocation = () => setPathname(window.location.pathname)
+    const syncWithLocation = (event: PopStateEvent) => {
+      const approved = event.state?.navigationApproved === true
+      if (!approved && !confirmNavigation()) {
+        window.history.pushState({}, '', currentLocation.current)
+        return
+      }
+      currentLocation.current = `${window.location.pathname}${window.location.search}${window.location.hash}`
+      setPathname(window.location.pathname)
+    }
     window.addEventListener('popstate', syncWithLocation)
     return () => window.removeEventListener('popstate', syncWithLocation)
   }, [])
