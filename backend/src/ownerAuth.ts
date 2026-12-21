@@ -6,6 +6,7 @@ import {
 } from 'node:crypto'
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify'
 import type { DatabaseSync } from 'node:sqlite'
+import { runWriterTransaction } from './writer.js'
 
 export const ownerSessionCookie = 'owner_session'
 export const absoluteSessionLifetime = 7 * 24 * 60 * 60 * 1000
@@ -123,17 +124,21 @@ export function authenticateOwner(
     row.last_seen_at + idleSessionLifetime,
   )
   if (timestamp > expiresAt) {
-    context.database
-      .prepare('DELETE FROM owner_sessions WHERE id_hash = ?')
-      .run(idHash)
+    runWriterTransaction(context.database, () => {
+      context.database
+        .prepare('DELETE FROM owner_sessions WHERE id_hash = ?')
+        .run(idHash)
+    })
     return undefined
   }
 
   const session = toSession(row)
   if (touch && timestamp - session.lastSeenAt >= lastSeenUpdateInterval) {
-    context.database
-      .prepare('UPDATE owner_sessions SET last_seen_at = ? WHERE id_hash = ?')
-      .run(timestamp, idHash)
+    runWriterTransaction(context.database, () => {
+      context.database
+        .prepare('UPDATE owner_sessions SET last_seen_at = ? WHERE id_hash = ?')
+        .run(timestamp, idHash)
+    })
     session.lastSeenAt = timestamp
   }
   return session

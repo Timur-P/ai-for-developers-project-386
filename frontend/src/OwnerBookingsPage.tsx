@@ -4,6 +4,7 @@ import {
   Button,
   Card,
   CardContent,
+  CircularProgress,
   Link,
   Stack,
   Tab,
@@ -361,9 +362,26 @@ export default function OwnerBookingsPage({
               variant="outlined"
               disabled={loadingMore}
               aria-busy={loadingMore}
+              aria-label="Показать ещё"
               onClick={loadMore}
             >
-              Показать ещё
+              {loadingMore ? (
+                <span
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 8,
+                  }}
+                >
+                  <CircularProgress
+                    size={18}
+                    aria-label="Загрузка следующей страницы"
+                  />
+                  <span>Загрузка…</span>
+                </span>
+              ) : (
+                'Показать ещё'
+              )}
             </Button>
           )}
         </>

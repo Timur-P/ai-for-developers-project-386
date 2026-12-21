@@ -24,6 +24,7 @@ interface RaceControl {
   beforeCommit?: boolean
   beginBusy?: 'once' | 'always'
   commitBusy?: 'once' | 'always'
+  disableProtection?: boolean
 }
 
 interface RaceServer {
@@ -377,6 +378,33 @@ describe('POST /api/bookings independent HTTP processes', () => {
     expect(readRows('SELECT token_hash FROM confirmation_tokens')).toHaveLength(
       1,
     )
+  }, 30_000)
+
+  it('negative control без writer-защиты создаёт два пересекающихся бронирования', async () => {
+    const [first, second] = await startServers()
+    await Promise.all([
+      setControl(first, { disableProtection: true }),
+      setControl(second, { disableProtection: true }),
+    ])
+    const requests = [
+      postBooking(first, bookingPayload('Первый гость'), 'negative-a'),
+      postBooking(
+        second,
+        bookingPayload('Второй гость', '2027-01-01T09:15:00.000Z'),
+        'negative-b',
+      ),
+    ]
+    await Promise.all([
+      waitForGate(first, 'beforeInsert'),
+      waitForGate(second, 'beforeInsert'),
+    ])
+    releaseGate(first, 'beforeInsert')
+    releaseGate(second, 'beforeInsert')
+
+    const responses = await Promise.all(requests)
+    expect(responses.map((response) => response.status)).toEqual([201, 201])
+    expect(readRows('SELECT guest_name FROM bookings')).toHaveLength(2)
+    expect(readRows('SELECT key FROM idempotency_records')).toHaveLength(2)
   }, 30_000)
 
   it('атомарно создаёт одну запись для одинаковых идемпотентных запросов', async () => {

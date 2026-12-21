@@ -1,11 +1,22 @@
 import type { FastifyError, FastifyInstance } from 'fastify'
 import { readFileSync } from 'node:fs'
+import { TemporaryUnavailableError } from './writer.js'
 
 export function registerApiContract(
   app: FastifyInstance,
   spaIndexPath?: string,
 ) {
   app.removeContentTypeParser('text/plain')
+
+  app.addHook('onRoute', (route) => {
+    if (!route.url.startsWith('/api/')) return
+    route.schema ??= {}
+    route.schema.querystring ??= {
+      type: 'object',
+      properties: {},
+      additionalProperties: false,
+    }
+  })
 
   app.addHook('onSend', async (request, reply) => {
     const pathname = request.url.split('?', 1)[0]
@@ -35,6 +46,19 @@ export function registerApiContract(
   })
 
   app.setErrorHandler(async (error: FastifyError, request, reply) => {
+    if (error instanceof TemporaryUnavailableError) {
+      reply
+        .code(503)
+        .header('Retry-After', error.retryAfter)
+        .send({
+          error: {
+            code: error.code,
+            message: error.message,
+          },
+        })
+      return
+    }
+
     if (
       error.code === 'FST_ERR_CTP_INVALID_JSON_BODY' ||
       error.code === 'FST_ERR_CTP_INVALID_JSON' ||

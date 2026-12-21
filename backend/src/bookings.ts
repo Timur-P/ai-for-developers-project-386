@@ -8,6 +8,7 @@ import { normalizeGuest } from './guest.js'
 import { readAvailability } from './availability.js'
 import { calculateAvailableSlots } from './slots.js'
 import { zonedParts } from './zonedTime.js'
+import { runWriterTransaction } from './writer.js'
 
 interface MeetingTypeRow {
   id: string
@@ -26,30 +27,6 @@ export class BookingError extends Error {
     public readonly retryAfter?: number,
   ) {
     super(message)
-  }
-}
-
-function temporaryUnavailable() {
-  return new BookingError(
-    503,
-    'TEMPORARY_UNAVAILABLE',
-    'Хранилище временно недоступно. Повторите попытку',
-    undefined,
-    1,
-  )
-}
-
-function commitBooking(database: DatabaseSync) {
-  for (let attempt = 0; attempt < 3; attempt += 1) {
-    try {
-      database.exec('COMMIT')
-      return
-    } catch (error) {
-      if (!isSqliteBusy(error)) throw error
-      if (attempt === 2) {
-        throw temporaryUnavailable()
-      }
-    }
   }
 }
 
@@ -72,10 +49,7 @@ export function createBooking(
   const token = randomBytes(32).toString('base64url')
   const tokenHash = createHash('sha256').update(token).digest('hex')
 
-  let transactionActive = false
-  try {
-    database.exec('BEGIN IMMEDIATE')
-    transactionActive = true
+  return runWriterTransaction(database, () => {
     const existing = database
       .prepare(
         `SELECT r.request_hash, r.booking_id, b.meeting_type_name,
@@ -110,8 +84,6 @@ export function createBooking(
            VALUES (?, ?, ?)`,
         )
         .run(tokenHash, existing.booking_id, now)
-      commitBooking(database)
-      transactionActive = false
       return {
         kind: 'replayed' as const,
         booking: {
@@ -242,9 +214,6 @@ export function createBooking(
          VALUES (?, ?, ?)`,
       )
       .run(tokenHash, bookingId, now)
-    commitBooking(database)
-    transactionActive = false
-
     return {
       kind: 'created' as const,
       booking: {
@@ -259,10 +228,7 @@ export function createBooking(
       },
       confirmationToken: token,
     }
-  } catch (error) {
-    if (transactionActive) database.exec('ROLLBACK')
-    throw error
-  }
+  })
 }
 
 export function getConfirmation(database: DatabaseSync, token: string) {
@@ -304,28 +270,5 @@ export function createBookingWithRetry(
   idempotencyKey: string,
   now: number,
 ) {
-  for (let attempt = 0; attempt < 3; attempt += 1) {
-    try {
-      return createBooking(database, request, idempotencyKey, now)
-    } catch (error) {
-      if (!isSqliteBusy(error)) throw error
-      if (attempt === 2) {
-        throw temporaryUnavailable()
-      }
-    }
-  }
-  throw new Error('Booking retry loop ended unexpectedly')
-}
-
-function isSqliteBusy(error: unknown) {
-  if (typeof error !== 'object' || error === null) return false
-  const errcode = 'errcode' in error ? Number(error.errcode) : undefined
-  const message = 'message' in error ? String(error.message) : ''
-  return (
-    errcode === 5 ||
-    errcode === 6 ||
-    message.includes('SQLITE_BUSY') ||
-    message.includes('SQLITE_LOCKED') ||
-    message.includes('database is locked')
-  )
+  return createBooking(database, request, idempotencyKey, now)
 }

@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import type { FastifyInstance } from 'fastify'
 import type { DatabaseSync } from 'node:sqlite'
+import { runWriterTransaction } from '../writer.js'
 
 interface MeetingTypeRow {
   id: string
@@ -202,13 +203,15 @@ export async function ownerMeetingTypeRoutes(
         })
         return
       }
-      database
-        .prepare(
-          `UPDATE meeting_types
-           SET name = ?, description = ?, duration_minutes = ?
-           WHERE id = ?`,
-        )
-        .run(updated.name, updated.description, updated.duration_minutes, id)
+      runWriterTransaction(database, () => {
+        database
+          .prepare(
+            `UPDATE meeting_types
+             SET name = ?, description = ?, duration_minutes = ?
+             WHERE id = ?`,
+          )
+          .run(updated.name, updated.description, updated.duration_minutes, id)
+      })
       return toOwnerMeetingType(updated)
     },
   )
@@ -242,9 +245,13 @@ export async function ownerMeetingTypeRoutes(
         return
       }
       if (row.status === 'active') {
-        database
-          .prepare("UPDATE meeting_types SET status = 'archived' WHERE id = ?")
-          .run(id)
+        runWriterTransaction(database, () => {
+          database
+            .prepare(
+              "UPDATE meeting_types SET status = 'archived' WHERE id = ?",
+            )
+            .run(id)
+        })
         row.status = 'archived'
       }
       return toOwnerMeetingType(row)
@@ -280,9 +287,11 @@ export async function ownerMeetingTypeRoutes(
         return
       }
       if (row.status === 'archived') {
-        database
-          .prepare("UPDATE meeting_types SET status = 'active' WHERE id = ?")
-          .run(id)
+        runWriterTransaction(database, () => {
+          database
+            .prepare("UPDATE meeting_types SET status = 'active' WHERE id = ?")
+            .run(id)
+        })
         row.status = 'active'
       }
       return toOwnerMeetingType(row)
@@ -302,48 +311,49 @@ export async function ownerMeetingTypeRoutes(
     },
     async (request, reply) => {
       const { id } = request.params as { id: string }
-      let transactionActive = false
       try {
-        database.exec('BEGIN IMMEDIATE')
-        transactionActive = true
-        const meetingType = database
-          .prepare('SELECT id FROM meeting_types WHERE id = ?')
-          .get(id)
-        if (!meetingType) {
-          database.exec('ROLLBACK')
-          transactionActive = false
-          reply.code(404).send({
-            error: {
-              code: 'MEETING_TYPE_NOT_FOUND',
-              message: 'Тип встречи не найден',
-            },
-          })
-          return
+        const result = runWriterTransaction(database, () => {
+          const meetingType = database
+            .prepare('SELECT id FROM meeting_types WHERE id = ?')
+            .get(id)
+          if (!meetingType) {
+            return {
+              status: 404 as const,
+              body: {
+                error: {
+                  code: 'MEETING_TYPE_NOT_FOUND',
+                  message: 'Тип встречи не найден',
+                },
+              },
+            }
+          }
+          const unused = database
+            .prepare(
+              `SELECT NOT EXISTS (
+                 SELECT 1 FROM bookings WHERE meeting_type_id = ?
+               ) AS unused`,
+            )
+            .get(id) as { unused: number }
+          if (!unused.unused) {
+            return {
+              status: 409 as const,
+              body: {
+                error: {
+                  code: 'MEETING_TYPE_HAS_BOOKINGS',
+                  message: 'Нельзя удалить тип встречи с бронированиями',
+                },
+              },
+            }
+          }
+          database.prepare('DELETE FROM meeting_types WHERE id = ?').run(id)
+          return { status: 204 as const }
+        })
+        if (result.status === 204) {
+          reply.code(204).send()
+        } else {
+          reply.code(result.status).send(result.body)
         }
-        const unused = database
-          .prepare(
-            `SELECT NOT EXISTS (
-               SELECT 1 FROM bookings WHERE meeting_type_id = ?
-             ) AS unused`,
-          )
-          .get(id) as { unused: number }
-        if (!unused.unused) {
-          database.exec('ROLLBACK')
-          transactionActive = false
-          reply.code(409).send({
-            error: {
-              code: 'MEETING_TYPE_HAS_BOOKINGS',
-              message: 'Нельзя удалить тип встречи с бронированиями',
-            },
-          })
-          return
-        }
-        database.prepare('DELETE FROM meeting_types WHERE id = ?').run(id)
-        database.exec('COMMIT')
-        transactionActive = false
-        reply.code(204).send()
       } catch (error) {
-        if (transactionActive) database.exec('ROLLBACK')
         if (
           error instanceof Error &&
           error.message.includes('FOREIGN KEY constraint failed')
@@ -409,8 +419,7 @@ export async function ownerMeetingTypeRoutes(
         status: 'active',
         created_at: now(),
       }
-      database.exec('BEGIN IMMEDIATE')
-      try {
+      runWriterTransaction(database, () => {
         database
           .prepare(
             `INSERT INTO meeting_types (
@@ -425,11 +434,7 @@ export async function ownerMeetingTypeRoutes(
             row.status,
             row.created_at,
           )
-        database.exec('COMMIT')
-      } catch (error) {
-        database.exec('ROLLBACK')
-        throw error
-      }
+      })
       reply.code(201)
       return toOwnerMeetingType(row)
     },

@@ -10,6 +10,7 @@ import {
   sessionCookie,
   type OwnerContext,
 } from '../ownerAuth.js'
+import { runWriterTransaction } from '../writer.js'
 
 export async function ownerSessionRoutes(
   app: FastifyInstance,
@@ -19,34 +20,39 @@ export async function ownerSessionRoutes(
 
   if (owner) {
     const settings = database
-      .prepare('SELECT password_hash FROM owner_settings WHERE id = 1')
-      .get() as { password_hash: string | null }
-    if (settings.password_hash === null) {
-      database.exec('BEGIN IMMEDIATE')
-      try {
+      .prepare(
+        `SELECT password_hash, deployment_password_hash
+         FROM owner_settings WHERE id = 1`,
+      )
+      .get() as {
+      password_hash: string | null
+      deployment_password_hash: string | null
+    }
+    if (settings.deployment_password_hash !== owner.passwordHash) {
+      runWriterTransaction(database, () => {
         database
           .prepare(
-            'UPDATE owner_settings SET password_hash = ?, updated_at = ? WHERE id = 1',
+            `UPDATE owner_settings
+             SET password_hash = ?, deployment_password_hash = ?, updated_at = ?
+             WHERE id = 1`,
           )
-          .run(owner.passwordHash, now())
+          .run(owner.passwordHash, owner.passwordHash, now())
         database.prepare('DELETE FROM owner_sessions').run()
-        database.exec('COMMIT')
-      } catch (error) {
-        database.exec('ROLLBACK')
-        throw error
-      }
+      })
     }
   }
 
   const cleanupExpiredSessions = () => {
     try {
       const timestamp = now()
-      database
-        .prepare(
-          `DELETE FROM owner_sessions
-           WHERE absolute_expires_at < ? OR last_seen_at + ? < ?`,
-        )
-        .run(timestamp, idleSessionLifetime, timestamp)
+      runWriterTransaction(database, () => {
+        database
+          .prepare(
+            `DELETE FROM owner_sessions
+             WHERE absolute_expires_at < ? OR last_seen_at + ? < ?`,
+          )
+          .run(timestamp, idleSessionLifetime, timestamp)
+      })
     } catch (error) {
       app.log.error({ err: error }, 'Owner session cleanup failed')
     }
@@ -103,9 +109,11 @@ export async function ownerSessionRoutes(
   })
 
   app.delete('/api/owner/session', async (request, reply) => {
-    database
-      .prepare('DELETE FROM owner_sessions WHERE id_hash = ?')
-      .run(request.ownerSession!.idHash)
+    runWriterTransaction(database, () => {
+      database
+        .prepare('DELETE FROM owner_sessions WHERE id_hash = ?')
+        .run(request.ownerSession!.idHash)
+    })
     reply.header('Set-Cookie', clearedSessionCookie(context.secureCookies))
     reply.code(204).send()
   })
@@ -170,8 +178,7 @@ export async function ownerSessionRoutes(
       const idHash = hashSessionId(sessionId)
       const createdAt = now()
 
-      database.exec('BEGIN IMMEDIATE')
-      try {
+      runWriterTransaction(database, () => {
         database
           .prepare(
             'UPDATE owner_settings SET password_hash = ?, updated_at = ? WHERE id = 1',
@@ -179,11 +186,7 @@ export async function ownerSessionRoutes(
           .run(nextPasswordHash, createdAt)
         database.prepare('DELETE FROM owner_sessions').run()
         insertOwnerSession(database, idHash, createdAt)
-        database.exec('COMMIT')
-      } catch (error) {
-        database.exec('ROLLBACK')
-        throw error
-      }
+      })
 
       reply.header(
         'Set-Cookie',
@@ -244,14 +247,9 @@ export async function ownerSessionRoutes(
       for (const key of keys) loginAttempts.delete(key)
       const idHash = hashSessionId(sessionId)
       const createdAt = now()
-      database.exec('BEGIN IMMEDIATE')
-      try {
+      runWriterTransaction(database, () => {
         insertOwnerSession(database, idHash, createdAt)
-        database.exec('COMMIT')
-      } catch (error) {
-        database.exec('ROLLBACK')
-        throw error
-      }
+      })
 
       reply.header(
         'Set-Cookie',

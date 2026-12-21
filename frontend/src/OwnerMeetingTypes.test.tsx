@@ -218,6 +218,7 @@ describe('Каталог типов владельца', () => {
     expect(screen.getByText(updated.description)).toBeTruthy()
     expect(getOwnerMeetingTypesMock).toHaveBeenLastCalledWith('active')
     expect(updateOwnerMeetingTypeMock).toHaveBeenCalledOnce()
+    expect(screen.getByText('Изменения типа встречи сохранены')).toBeTruthy()
   })
 
   it('показывает ограничения полей редактирования и не отправляет невалидный PATCH', async () => {
@@ -415,6 +416,7 @@ describe('Каталог типов владельца', () => {
     ).toBeTruthy()
     expect(createOwnerMeetingTypeMock).toHaveBeenCalledOnce()
     expect(getOwnerMeetingTypesMock).toHaveBeenLastCalledWith('active')
+    expect(screen.getByText('Тип встречи создан')).toBeTruthy()
   })
 
   it('показывает границы полей у формы и не отправляет невалидные значения', async () => {
@@ -509,6 +511,25 @@ describe('Каталог типов владельца', () => {
         .getByRole('button', { name: 'Создать тип' })
         .hasAttribute('disabled'),
     ).toBe(false)
+  })
+})
+
+describe('Ошибки загрузки формы редактирования', () => {
+  it('сообщает об отсутствии типа и обновляет список', async () => {
+    window.history.replaceState(
+      {},
+      '',
+      `/owner/meeting-types/${activeType.id}/edit`,
+    )
+    getOwnerMeetingTypeMock.mockRejectedValueOnce(
+      new OwnerApiError(404, 'Тип встречи не найден'),
+    )
+    getOwnerMeetingTypesMock.mockResolvedValueOnce([])
+    render(<App />)
+
+    expect(await screen.findByText('Тип встречи не найден')).toBeTruthy()
+    expect(window.location.pathname).toBe('/owner/meeting-types')
+    expect(getOwnerMeetingTypesMock).toHaveBeenLastCalledWith('active')
   })
 })
 
@@ -954,5 +975,114 @@ describe('Восстановление типа встречи', () => {
     expect(screen.queryByRole('dialog')).toBeNull()
     expect(screen.queryByText('Внутренняя ошибка сервера')).toBeNull()
     expect(restoreOwnerMeetingTypeMock).toHaveBeenCalledOnce()
+  })
+})
+
+describe('Истечение сессии при управлении типами', () => {
+  function mockExpiredLogin() {
+    getOwnerSessionMock
+      .mockResolvedValueOnce(session)
+      .mockRejectedValue(new OwnerApiError(401, 'Требуется вход владельца'))
+  }
+
+  async function expectLoginWithExpiryMessage() {
+    await waitFor(() => expect(window.location.pathname).toBe('/login'))
+    expect(window.location.search).toContain('expired=1')
+    expect(
+      await screen.findByText('Сессия истекла. Войдите снова.'),
+    ).toBeTruthy()
+    expect(screen.queryByRole('heading', { name: 'Типы встреч' })).toBeNull()
+  }
+
+  it('обрабатывает 401 первой загрузки списка', async () => {
+    mockExpiredLogin()
+    getOwnerMeetingTypesMock.mockRejectedValueOnce(
+      new OwnerApiError(401, 'Требуется вход владельца'),
+    )
+    render(<App />)
+
+    await expectLoginWithExpiryMessage()
+  })
+
+  it('обрабатывает 401 архивирования', async () => {
+    mockExpiredLogin()
+    getOwnerMeetingTypesMock.mockResolvedValueOnce([activeType])
+    archiveOwnerMeetingTypeMock.mockRejectedValueOnce(
+      new OwnerApiError(401, 'Требуется вход владельца'),
+    )
+    render(<App />)
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Архивировать' }))
+    const dialog = screen.getByRole('dialog')
+    fireEvent.click(
+      within(dialog).getByRole('button', { name: 'Архивировать' }),
+    )
+
+    await expectLoginWithExpiryMessage()
+  })
+
+  it('обрабатывает 401 восстановления', async () => {
+    window.history.replaceState({}, '', '/owner/meeting-types?status=archived')
+    mockExpiredLogin()
+    getOwnerMeetingTypesMock.mockResolvedValueOnce([archivedType])
+    restoreOwnerMeetingTypeMock.mockRejectedValueOnce(
+      new OwnerApiError(401, 'Требуется вход владельца'),
+    )
+    render(<App />)
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Восстановить' }))
+
+    await expectLoginWithExpiryMessage()
+  })
+
+  it('обрабатывает 401 создания', async () => {
+    window.history.replaceState({}, '', '/owner/meeting-types/new')
+    mockExpiredLogin()
+    createOwnerMeetingTypeMock.mockRejectedValueOnce(
+      new OwnerApiError(401, 'Требуется вход владельца'),
+    )
+    render(<App />)
+
+    fireEvent.change(await screen.findByLabelText(/^Название/), {
+      target: { value: 'Новый тип' },
+    })
+    fireEvent.change(screen.getByLabelText(/^Описание/), {
+      target: { value: 'Описание' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Создать тип' }))
+
+    await expectLoginWithExpiryMessage()
+  })
+
+  it('обрабатывает 401 загрузки и сохранения редактирования', async () => {
+    window.history.replaceState(
+      {},
+      '',
+      `/owner/meeting-types/${activeType.id}/edit`,
+    )
+    mockExpiredLogin()
+    getOwnerMeetingTypeMock.mockRejectedValueOnce(
+      new OwnerApiError(401, 'Требуется вход владельца'),
+    )
+    const firstRender = render(<App />)
+    await expectLoginWithExpiryMessage()
+    firstRender.unmount()
+
+    window.history.replaceState(
+      {},
+      '',
+      `/owner/meeting-types/${activeType.id}/edit`,
+    )
+    mockExpiredLogin()
+    getOwnerMeetingTypeMock.mockResolvedValueOnce(activeType)
+    updateOwnerMeetingTypeMock.mockRejectedValueOnce(
+      new OwnerApiError(401, 'Требуется вход владельца'),
+    )
+    render(<App />)
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Сохранить изменения' }),
+    )
+
+    await expectLoginWithExpiryMessage()
   })
 })

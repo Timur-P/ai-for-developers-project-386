@@ -15,7 +15,7 @@
     "openapi:generate": "npm run openapi:typespec && npm run openapi:client",
     "openapi:check": "npm run openapi:generate && git diff --exit-code -- openapi/openapi.yaml frontend/src/client/api.d.ts",
     "typecheck": "npm run openapi:check && npm run typecheck -w frontend && npm run typecheck -w backend",
-    "lint": "eslint frontend backend e2e playwright.config.ts vitest.config.ts && prettier --check \"frontend/**/*.{ts,tsx,json,css,html}\" \"backend/**/*.{ts,json}\" \"e2e/**/*.ts\" \"playwright.config.ts\"",
+    "lint": "eslint frontend backend e2e playwright.config.ts vitest.config.ts && prettier --check \"frontend/**/*.{ts,tsx,json,css,html}\" \"backend/**/*.{ts,json}\" \"shared/**/*.{mjs,mts}\" \"e2e/**/*.ts\" \"playwright.config.ts\"",
     "build:server": "npm run build -w backend",
     "build": "npm run openapi:generate && npm run build -w frontend && npm run build:server",
     "test": "npm run test -w frontend && npm run test -w backend",

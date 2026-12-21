@@ -6,13 +6,6 @@ interface BookingIntervalRow {
 }
 
 export function readBookingIntervals(database: DatabaseSync) {
-  const bookingsTable = database
-    .prepare(
-      "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'bookings'",
-    )
-    .get()
-  if (!bookingsTable) return []
-
   const rows = database
     .prepare(
       `SELECT starts_at, ends_at FROM bookings

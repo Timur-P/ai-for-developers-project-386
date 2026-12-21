@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import type { DatabaseSync } from 'node:sqlite'
+import { runWriterTransaction } from './writer.js'
 
 interface UnavailabilityPeriodInput {
   startAt: string
@@ -175,8 +176,7 @@ export function replaceAvailability(
   input: AvailabilityInput,
   now = Date.now(),
 ) {
-  database.exec('BEGIN IMMEDIATE')
-  try {
+  return runWriterTransaction(database, () => {
     database
       .prepare(
         'UPDATE owner_settings SET time_zone = ?, updated_at = ? WHERE id = 1',
@@ -208,10 +208,6 @@ export function replaceAvailability(
         Date.parse(period.endAt),
       )
     }
-    database.exec('COMMIT')
-  } catch (error) {
-    database.exec('ROLLBACK')
-    throw error
-  }
-  return readAvailability(database)
+    return readAvailability(database)
+  })
 }

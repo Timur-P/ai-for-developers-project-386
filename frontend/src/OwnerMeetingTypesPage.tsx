@@ -28,10 +28,14 @@ type MeetingTypeStatus = 'active' | 'archived'
 
 interface OwnerMeetingTypesPageProps {
   csrfToken: string
+  initialNotice?: string
+  onSessionExpired: () => void
 }
 
 export default function OwnerMeetingTypesPage({
   csrfToken,
+  initialNotice,
+  onSessionExpired,
 }: OwnerMeetingTypesPageProps) {
   const [status, setStatus] = useState<MeetingTypeStatus>(() =>
     new URLSearchParams(window.location.search).get('status') === 'archived'
@@ -46,7 +50,7 @@ export default function OwnerMeetingTypesPage({
   const [deleteHasBookings, setDeleteHasBookings] = useState(false)
   const [pendingId, setPendingId] = useState<string>()
   const [actionError, setActionError] = useState<string>()
-  const [successMessage, setSuccessMessage] = useState<string>()
+  const [successMessage, setSuccessMessage] = useState(initialNotice)
 
   useEffect(() => {
     let active = true
@@ -54,13 +58,18 @@ export default function OwnerMeetingTypesPage({
       .then((types) => {
         if (active) setItems(types)
       })
-      .catch(() => {
-        if (active) setLoadError(true)
+      .catch((error: unknown) => {
+        if (!active) return
+        if (error instanceof OwnerApiError && error.status === 401) {
+          onSessionExpired()
+          return
+        }
+        setLoadError(true)
       })
     return () => {
       active = false
     }
-  }, [status, loadAttempt])
+  }, [status, loadAttempt, onSessionExpired])
 
   const changeStatus = (nextStatus: MeetingTypeStatus) => {
     if (nextStatus !== status) {
@@ -87,7 +96,11 @@ export default function OwnerMeetingTypesPage({
       setItems((current) => current?.filter((item) => item.id !== archived.id))
       setArchiveCandidate(undefined)
       setSuccessMessage('Тип встречи архивирован')
-    } catch {
+    } catch (error) {
+      if (error instanceof OwnerApiError && error.status === 401) {
+        onSessionExpired()
+        return
+      }
       setActionError('Не удалось архивировать тип встречи. Повторите попытку')
     } finally {
       setPendingId(undefined)
@@ -104,7 +117,11 @@ export default function OwnerMeetingTypesPage({
       setSuccessMessage(
         'Тип встречи восстановлен и возвращён в гостевой каталог на прежнюю позицию.',
       )
-    } catch {
+    } catch (error) {
+      if (error instanceof OwnerApiError && error.status === 401) {
+        onSessionExpired()
+        return
+      }
       setActionError('Не удалось восстановить тип встречи. Повторите попытку')
     } finally {
       setPendingId(undefined)
@@ -124,7 +141,9 @@ export default function OwnerMeetingTypesPage({
       setDeleteHasBookings(false)
       setSuccessMessage('Тип встречи удалён')
     } catch (error) {
-      if (
+      if (error instanceof OwnerApiError && error.status === 401) {
+        onSessionExpired()
+      } else if (
         error instanceof OwnerApiError &&
         error.code === 'MEETING_TYPE_HAS_BOOKINGS'
       ) {

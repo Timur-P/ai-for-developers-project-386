@@ -27,6 +27,8 @@ export default function LoginPage() {
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState<string>()
   const returnUrl = safeReturnUrl()
+  const sessionExpired =
+    new URLSearchParams(window.location.search).get('expired') === '1'
 
   useEffect(() => {
     let active = true
@@ -76,6 +78,11 @@ export default function LoginPage() {
       <Typography component="h1" variant="h3" gutterBottom>
         Вход владельца
       </Typography>
+      {sessionExpired && (
+        <Typography role="alert" sx={{ mb: 2 }}>
+          Сессия истекла. Войдите снова.
+        </Typography>
+      )}
       {returnUrl !== '/owner' && (
         <Typography color="text.secondary" sx={{ mb: 2 }}>
           Войдите, чтобы продолжить работу в защищённом разделе.
