@@ -19,12 +19,31 @@ export default function OwnerPage() {
   const [loadError, setLoadError] = useState(false)
   const [loggingOut, setLoggingOut] = useState(false)
   const [actionError, setActionError] = useState<string>()
+  const [meetingTypeNotice, setMeetingTypeNotice] = useState<string>()
 
   const expireSession = useCallback(() => {
     setSession(undefined)
     const returnUrl = `${window.location.pathname}${window.location.search}${window.location.hash}`
-    navigate(`/login?returnUrl=${encodeURIComponent(returnUrl)}`, true, true)
+    navigate(
+      `/login?returnUrl=${encodeURIComponent(returnUrl)}&expired=1`,
+      true,
+      true,
+    )
   }, [])
+
+  const returnToMeetingTypes = (
+    message: string,
+    status: 'active' | 'archived' = 'active',
+  ) => {
+    setMeetingTypeNotice(message)
+    navigate(
+      status === 'archived'
+        ? '/owner/meeting-types?status=archived'
+        : '/owner/meeting-types',
+      false,
+      true,
+    )
+  }
 
   useEffect(() => {
     let active = true
@@ -70,10 +89,22 @@ export default function OwnerPage() {
     )
   }
   if (window.location.pathname === '/owner/meeting-types') {
-    return <OwnerMeetingTypesPage csrfToken={session.csrfToken} />
+    return (
+      <OwnerMeetingTypesPage
+        csrfToken={session.csrfToken}
+        initialNotice={meetingTypeNotice}
+        onSessionExpired={expireSession}
+      />
+    )
   }
   if (window.location.pathname === '/owner/meeting-types/new') {
-    return <OwnerMeetingTypeForm csrfToken={session.csrfToken} />
+    return (
+      <OwnerMeetingTypeForm
+        csrfToken={session.csrfToken}
+        onSessionExpired={expireSession}
+        onSuccess={() => returnToMeetingTypes('Тип встречи создан')}
+      />
+    )
   }
   const editMeetingTypeMatch = window.location.pathname.match(
     /^\/owner\/meeting-types\/([^/]+)\/edit$/,
@@ -83,6 +114,17 @@ export default function OwnerPage() {
       <OwnerMeetingTypeEditForm
         meetingTypeId={decodeURIComponent(editMeetingTypeMatch[1])}
         csrfToken={session.csrfToken}
+        onSessionExpired={expireSession}
+        onSuccess={() =>
+          returnToMeetingTypes('Изменения типа встречи сохранены')
+        }
+        onNotFound={() => returnToMeetingTypes('Тип встречи не найден')}
+        onArchived={() =>
+          returnToMeetingTypes(
+            'Архивный тип встречи нельзя редактировать',
+            'archived',
+          )
+        }
       />
     )
   }
@@ -100,6 +142,20 @@ export default function OwnerPage() {
       >
         Настроить доступность
       </Button>
+      <Button
+        variant="outlined"
+        onClick={() => navigate('/owner/meeting-types')}
+        sx={{ mt: 2, mr: 2 }}
+      >
+        Активные типы встреч
+      </Button>
+      <Button
+        variant="outlined"
+        onClick={() => navigate('/owner/meeting-types?status=archived')}
+        sx={{ mt: 2, mr: 2 }}
+      >
+        Архив типов встреч
+      </Button>
       <OwnerBookingsPage onSessionExpired={expireSession} />
       {actionError && <Typography role="alert">{actionError}</Typography>}
       <OwnerPasswordForm
@@ -109,10 +165,7 @@ export default function OwnerPage() {
             current ? { ...current, csrfToken } : current,
           )
         }}
-        onUnauthenticated={() => {
-          setSession(undefined)
-          navigate('/login', true)
-        }}
+        onUnauthenticated={expireSession}
       />
       <Button
         variant="outlined"
@@ -126,8 +179,7 @@ export default function OwnerPage() {
             navigate('/login')
           } catch (error: unknown) {
             if (error instanceof OwnerApiError && error.status === 401) {
-              setSession(undefined)
-              navigate('/login', true)
+              expireSession()
               return
             }
             setActionError(

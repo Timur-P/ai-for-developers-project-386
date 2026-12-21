@@ -1,3 +1,5 @@
+import { findLocalTimestampCandidates } from '../../shared/zonedTimeCandidates.mjs'
+
 export interface ZonedParts {
   date: string
   hour: number
@@ -79,22 +81,14 @@ export function localTimeCandidates(
   const minute = targetMinute % 60
   const [year, month, day] = targetDate.split('-').map(Number)
   const localAsUtc = Date.UTC(year, month - 1, day, hour, minute)
-  const offsets = new Set<number>()
-  for (let hours = -72; hours <= 72; hours += 6) {
-    offsets.add(offsetAt(localAsUtc + hours * 3_600_000, timeZone))
-  }
-
-  const candidates: number[] = []
-  for (const offsetMinutes of offsets) {
-    const timestamp = localAsUtc - offsetMinutes * 60_000
-    const parts = zonedParts(timestamp, timeZone)
-    if (
+  return findLocalTimestampCandidates(
+    localAsUtc,
+    timeZone,
+    offsetAt,
+    zonedParts,
+    (parts) =>
       parts.date === targetDate &&
       parts.hour === hour &&
-      parts.minute === minute
-    ) {
-      candidates.push(timestamp)
-    }
-  }
-  return candidates.sort((left, right) => left - right)
+      parts.minute === minute,
+  ).map(({ timestamp }) => timestamp)
 }

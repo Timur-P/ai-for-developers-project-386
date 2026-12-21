@@ -962,6 +962,17 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description Service unavailable. */
+            503: {
+                headers: {
+                    "Cache-Control": "no-store";
+                    "Retry-After": number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
         };
     };
     listOwnerBookings: {
@@ -1177,6 +1188,17 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description Service unavailable. */
+            503: {
+                headers: {
+                    "Cache-Control": "no-store";
+                    "Retry-After": number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
         };
     };
     getOwnerMeetingType: {
@@ -1344,6 +1366,17 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description Service unavailable. */
+            503: {
+                headers: {
+                    "Cache-Control": "no-store";
+                    "Retry-After": number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
         };
     };
     updateOwnerMeetingType: {
@@ -1464,6 +1497,17 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description Service unavailable. */
+            503: {
+                headers: {
+                    "Cache-Control": "no-store";
+                    "Retry-After": number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
         };
     };
     archiveOwnerMeetingType: {
@@ -1554,6 +1598,17 @@ export interface operations {
             500: {
                 headers: {
                     "Cache-Control": "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Service unavailable. */
+            503: {
+                headers: {
+                    "Cache-Control": "no-store";
+                    "Retry-After": number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -1656,6 +1711,17 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description Service unavailable. */
+            503: {
+                headers: {
+                    "Cache-Control": "no-store";
+                    "Retry-After": number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
         };
     };
     updateOwnerPassword: {
@@ -1749,6 +1815,17 @@ export interface operations {
             500: {
                 headers: {
                     "Cache-Control": "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Service unavailable. */
+            503: {
+                headers: {
+                    "Cache-Control": "no-store";
+                    "Retry-After": number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -1905,6 +1982,17 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description Service unavailable. */
+            503: {
+                headers: {
+                    "Cache-Control": "no-store";
+                    "Retry-After": number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
         };
     };
     deleteOwnerSession: {
@@ -1982,6 +2070,17 @@ export interface operations {
             500: {
                 headers: {
                     "Cache-Control": "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Service unavailable. */
+            503: {
+                headers: {
+                    "Cache-Control": "no-store";
+                    "Retry-After": number;
                     [name: string]: unknown;
                 };
                 content: {

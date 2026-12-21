@@ -198,14 +198,15 @@ describe('Шаг «Время» гостевого мастера', () => {
     expect(firstSlot.getAttribute('aria-pressed')).toBe('true')
 
     fireEvent.click(screen.getByRole('button', { name: /2 января/ }))
-    expect(screen.getByRole('button', { name: '13:00' })).toBeTruthy()
+    expect(getMeetingTypeSlotsMock).toHaveBeenCalledTimes(2)
+    expect(await screen.findByRole('button', { name: '13:00' })).toBeTruthy()
     expect(screen.queryByRole('button', { name: '12:00' })).toBeNull()
 
     fireEvent.click(screen.getByRole('button', { name: /1 января/ }))
     expect(
-      screen
-        .getByRole('button', { name: '12:00' })
-        .getAttribute('aria-pressed'),
+      (await screen.findByRole('button', { name: '12:00' })).getAttribute(
+        'aria-pressed',
+      ),
     ).toBe('false')
     expect(
       screen
@@ -215,10 +216,12 @@ describe('Шаг «Время» гостевого мастера', () => {
   })
 
   it('перезагружает слоты при активации вкладки и сохраняет дату, потерявшую слоты', async () => {
-    getMeetingTypeSlotsMock.mockResolvedValueOnce(availableSlots)
+    getMeetingTypeSlotsMock
+      .mockResolvedValueOnce(availableSlots)
+      .mockResolvedValueOnce(availableSlots)
     render(<BookingPage meetingType={meetingType} />)
     fireEvent.click(await screen.findByRole('button', { name: /2 января/ }))
-    expect(screen.getByRole('button', { name: '13:00' })).toBeTruthy()
+    expect(await screen.findByRole('button', { name: '13:00' })).toBeTruthy()
 
     getMeetingTypeSlotsMock.mockImplementationOnce(
       () =>
@@ -229,7 +232,7 @@ describe('Шаг «Время» гостевого мастера', () => {
     act(() => {
       document.dispatchEvent(new Event('visibilitychange'))
     })
-    expect(getMeetingTypeSlotsMock).toHaveBeenCalledTimes(2)
+    expect(getMeetingTypeSlotsMock).toHaveBeenCalledTimes(3)
     expect(
       screen.getByRole('progressbar', { name: 'Загрузка свободного времени' }),
     ).toBeTruthy()
@@ -607,6 +610,30 @@ describe('Восстановление после ошибок создания'
     fireEvent.click(screen.getByRole('button', { name: 'Подтвердить запись' }))
     await screen.findByRole('heading', { name: 'Запись подтверждена' })
     expect(createBookingMock.mock.calls[1][0]).toBe(firstKey)
+  })
+
+  it('перезагружает слоты при смене даты без потери контактов и pending recovery', async () => {
+    getMeetingTypeSlotsMock.mockResolvedValue(availableSlots)
+    createBookingMock.mockRejectedValueOnce(new TypeError('response lost'))
+    render(<BookingPage meetingType={meetingType} />)
+    await openReview()
+    fireEvent.click(screen.getByRole('button', { name: 'Подтвердить запись' }))
+    await screen.findByText('Не удалось создать запись. Повторите попытку')
+    expect(sessionStorage.length).toBe(1)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Назад' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Назад' }))
+    fireEvent.click(screen.getByRole('button', { name: /2 января/ }))
+
+    expect(getMeetingTypeSlotsMock).toHaveBeenCalledTimes(2)
+    expect(sessionStorage.length).toBe(1)
+    fireEvent.click(await screen.findByRole('button', { name: '13:00' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Далее' }))
+    expect(screen.getByLabelText(/Имя/)).toHaveProperty('value', 'Ада')
+    expect(screen.getByLabelText(/Телефон/)).toHaveProperty(
+      'value',
+      '+79991234567',
+    )
   })
 
   it('после явного редактирования отбрасывает сохранённый запрос и создаёт новый ключ', async () => {

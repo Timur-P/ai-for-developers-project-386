@@ -8,6 +8,7 @@ interface RaceControl {
   beforeCommit?: boolean
   beginBusy?: 'once' | 'always'
   commitBusy?: 'once' | 'always'
+  disableProtection?: boolean
 }
 
 const databasePath = process.env.BOOKING_RACE_DATABASE
@@ -23,6 +24,7 @@ let beginAttempts = 0
 let commitAttempts = 0
 let beginBusyAttempts = 0
 let commitBusyAttempts = 0
+let trackAttempts = false
 
 function isBusy(error: unknown) {
   if (typeof error !== 'object' || error === null) return false
@@ -59,19 +61,27 @@ function shouldPauseOnBusy(
 
 const originalExec = DatabaseSync.prototype.exec
 DatabaseSync.prototype.exec = function (sql) {
+  if (
+    control.disableProtection &&
+    (sql === 'BEGIN IMMEDIATE' || sql === 'COMMIT' || sql === 'ROLLBACK')
+  ) {
+    return
+  }
   if (sql !== 'BEGIN IMMEDIATE' && sql !== 'COMMIT') {
     return originalExec.call(this, sql)
   }
 
   const isBegin = sql === 'BEGIN IMMEDIATE'
   const attempt = isBegin ? ++beginAttempts : ++commitAttempts
-  writeFileSync(
-    path.join(
-      barrierDirectory,
-      `${serverId}-${isBegin ? 'begin' : 'commit'}-${attempt}.attempt`,
-    ),
-    String(process.pid),
-  )
+  if (trackAttempts) {
+    writeFileSync(
+      path.join(
+        barrierDirectory,
+        `${serverId}-${isBegin ? 'begin' : 'commit'}-${attempt}.attempt`,
+      ),
+      String(process.pid),
+    )
+  }
   const before = isBegin ? control.beforeBegin : control.beforeCommit
   if (before && attempt === 1) {
     gate(isBegin ? 'beforeBegin' : 'beforeCommit', attempt)
@@ -91,11 +101,32 @@ DatabaseSync.prototype.exec = function (sql) {
   }
 }
 
+const originalPrepare = DatabaseSync.prototype.prepare
+DatabaseSync.prototype.prepare = function (sql) {
+  const statement = originalPrepare.call(this, sql)
+  if (!control.disableProtection || !sql.includes('INSERT INTO bookings')) {
+    return statement
+  }
+  const originalRun = statement.run
+  Object.defineProperty(statement, 'run', {
+    value: (...args: unknown[]) => {
+      gate('beforeInsert', 1)
+      return Reflect.apply(originalRun, statement, args)
+    },
+  })
+  return statement
+}
+
 const app = await buildApp({
   databasePath,
   logger: false,
   now: () => Date.parse('2027-01-01T08:00:00.000Z'),
 })
+beginAttempts = 0
+commitAttempts = 0
+beginBusyAttempts = 0
+commitBusyAttempts = 0
+trackAttempts = true
 await app.listen({ host: '127.0.0.1', port: 0 })
 
 const address = app.server.address()

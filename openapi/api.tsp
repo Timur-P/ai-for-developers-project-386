@@ -553,7 +553,8 @@ op replaceOwnerAvailability(
   | PayloadTooLargeResponse
   | UnsupportedMediaTypeResponse
   | ValidationErrorResponse
-  | InternalErrorResponse;
+  | InternalErrorResponse
+  | TemporaryUnavailableResponse;
 
 @post
 @route("/api/owner/session")
@@ -568,7 +569,8 @@ op createOwnerSession(
   | PayloadTooLargeResponse
   | UnsupportedMediaTypeResponse
   | RateLimitedResponse
-  | InternalErrorResponse;
+  | InternalErrorResponse
+  | TemporaryUnavailableResponse;
 
 @get
 @route("/api/owner/session")
@@ -590,7 +592,8 @@ op deleteOwnerSession(
   | ForbiddenResponse
   | PayloadTooLargeResponse
   | UnsupportedMediaTypeResponse
-  | InternalErrorResponse;
+  | InternalErrorResponse
+  | TemporaryUnavailableResponse;
 
 @put
 @route("/api/owner/password")
@@ -606,7 +609,8 @@ op updateOwnerPassword(
   | PayloadTooLargeResponse
   | UnsupportedMediaTypeResponse
   | ValidationErrorResponse
-  | InternalErrorResponse;
+  | InternalErrorResponse
+  | TemporaryUnavailableResponse;
 
 @get
 @route("/health")
@@ -703,7 +707,8 @@ op updateOwnerMeetingType(
   | PayloadTooLargeResponse
   | UnsupportedMediaTypeResponse
   | ValidationErrorResponse
-  | InternalErrorResponse;
+  | InternalErrorResponse
+  | TemporaryUnavailableResponse;
 
 @delete
 @route("/api/owner/meeting-types/{id}")
@@ -720,7 +725,8 @@ op deleteOwnerMeetingType(
   | ConflictResponse
   | PayloadTooLargeResponse
   | UnsupportedMediaTypeResponse
-  | InternalErrorResponse;
+  | InternalErrorResponse
+  | TemporaryUnavailableResponse;
 
 @post
 @route("/api/owner/meeting-types/{id}/archive")
@@ -736,7 +742,8 @@ op archiveOwnerMeetingType(
   | NotFoundResponse
   | PayloadTooLargeResponse
   | UnsupportedMediaTypeResponse
-  | InternalErrorResponse;
+  | InternalErrorResponse
+  | TemporaryUnavailableResponse;
 
 @post
 @route("/api/owner/meeting-types/{id}/restore")
@@ -752,7 +759,8 @@ op restoreOwnerMeetingType(
   | NotFoundResponse
   | PayloadTooLargeResponse
   | UnsupportedMediaTypeResponse
-  | InternalErrorResponse;
+  | InternalErrorResponse
+  | TemporaryUnavailableResponse;
 
 @post
 @route("/api/owner/meeting-types")
@@ -768,4 +776,5 @@ op createOwnerMeetingType(
   | PayloadTooLargeResponse
   | UnsupportedMediaTypeResponse
   | ValidationErrorResponse
-  | InternalErrorResponse;
+  | InternalErrorResponse
+  | TemporaryUnavailableResponse;

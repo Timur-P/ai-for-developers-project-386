@@ -148,6 +148,34 @@ describe('Встречи владельца', () => {
     expect(screen.queryByRole('button', { name: 'Показать ещё' })).toBeNull()
   })
 
+  it('показывает видимый индикатор во время загрузки следующей страницы', async () => {
+    let resolveNext!: (value: {
+      items: OwnerBooking[]
+      nextCursor: string | null
+    }) => void
+    getOwnerBookingsMock
+      .mockResolvedValueOnce({ items: [booking], nextCursor: 'cursor-1' })
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            resolveNext = resolve
+          }),
+      )
+    render(<OwnerBookingsPage />)
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Показать ещё' }))
+    expect(
+      screen.getByRole('progressbar', {
+        name: 'Загрузка следующей страницы',
+      }),
+    ).toBeTruthy()
+    expect(screen.getByText('Ада Лавлейс')).toBeTruthy()
+
+    await act(async () => {
+      resolveNext({ items: [], nextCursor: null })
+    })
+  })
+
   it('сохраняет карточки при ошибке догрузки и повторяет тот же курсор', async () => {
     getOwnerBookingsMock
       .mockResolvedValueOnce({ items: [booking], nextCursor: 'cursor-1' })

@@ -457,10 +457,12 @@ export default function BookingPage({
                         day.date === selectedDate ? 'contained' : 'outlined'
                       }
                       onClick={() => {
-                        clearPendingBooking()
                         setSelectedDate(day.date)
                         setSelectedSlot(undefined)
                         setSlotError(undefined)
+                        setAvailability(undefined)
+                        setLoadError(false)
+                        setLoadAttempt((attempt) => attempt + 1)
                       }}
                       sx={{ minWidth: 110 }}
                     >

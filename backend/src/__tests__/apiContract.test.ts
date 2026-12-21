@@ -204,6 +204,27 @@ describe('Общий API-контракт ошибок', () => {
     })
   })
 
+  it('отклоняет неизвестные query-параметры на всех API-операциях', async () => {
+    const app = await createApp()
+    const requests = [
+      { method: 'GET', url: '/api/owner/availability?unexpected=value' },
+      { method: 'PUT', url: '/api/owner/availability?unexpected=value' },
+      { method: 'GET', url: '/api/owner/session?unexpected=value' },
+      { method: 'DELETE', url: '/api/owner/session?unexpected=value' },
+      { method: 'POST', url: '/api/owner/session?unexpected=value' },
+      { method: 'PUT', url: '/api/owner/password?unexpected=value' },
+      { method: 'POST', url: '/api/bookings?unexpected=value' },
+      { method: 'GET', url: '/api/confirmations/token?unexpected=value' },
+      { method: 'POST', url: '/api/owner/meeting-types?unexpected=value' },
+    ] as const
+
+    for (const request of requests) {
+      const response = await app.inject(request)
+      expect(response.statusCode, request.url).toBe(400)
+      expect(response.json().error.code, request.url).toBe('INVALID_REQUEST')
+    }
+  })
+
   it('возвращает envelope и no-store для неизвестного API-маршрута', async () => {
     const app = await createApp()
 

@@ -89,6 +89,12 @@ describe('Защищённый раздел владельца', () => {
     expect(screen.getByText('Вошли как owner')).toBeTruthy()
     expect(await screen.findByText('Нет предстоящих встреч')).toBeTruthy()
     expect(getOwnerBookingsMock).toHaveBeenCalledWith('upcoming')
+    expect(
+      screen.getByRole('button', { name: 'Активные типы встреч' }),
+    ).toBeTruthy()
+    expect(
+      screen.getByRole('button', { name: 'Архив типов встреч' }),
+    ).toBeTruthy()
   })
 
   it('очищает защищённое состояние при 401 и сохраняет локальный return URL', async () => {
@@ -102,8 +108,11 @@ describe('Защищённый раздел владельца', () => {
       expect(window.location.pathname).toBe('/login')
     })
     expect(window.location.search).toBe(
-      `?returnUrl=${encodeURIComponent('/owner/settings?tab=schedule')}`,
+      `?returnUrl=${encodeURIComponent('/owner/settings?tab=schedule')}&expired=1`,
     )
+    expect(
+      await screen.findByText('Сессия истекла. Войдите снова.'),
+    ).toBeTruthy()
     expect(screen.queryByText('Защищённый раздел владельца')).toBeNull()
   })
 

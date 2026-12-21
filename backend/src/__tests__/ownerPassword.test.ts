@@ -31,14 +31,14 @@ afterEach(async () => {
   await rm(testDirectory, { recursive: true, force: true })
 })
 
-async function createApp() {
+async function createApp(configuredPasswordHash = passwordHash) {
   app = await buildApp({
     databasePath,
     logger: false,
     now: () => now,
     owner: {
       login,
-      passwordHash,
+      passwordHash: configuredPasswordHash,
       csrfSecret: 'test-csrf-secret-with-at-least-256-bits',
       allowedOrigins: [origin],
     },
@@ -61,6 +61,40 @@ function cookieFrom(response: { headers: { 'set-cookie'?: unknown } }) {
 }
 
 describe('PUT /api/owner/password', () => {
+  it('применяет новый deployment-хеш для восстановления и отзывает прежние сессии', async () => {
+    await createApp()
+    const previousLogin = await loginRequest()
+    const previousCookie = cookieFrom(previousLogin)
+    await app!.close()
+    app = undefined
+
+    const recoveredPassword = 'восстановленный пароль владельца'
+    const recoveredHash = hashSync(recoveredPassword, {
+      algorithm: Algorithm.Argon2id,
+    })
+    await createApp(recoveredHash)
+
+    expect((await loginRequest()).statusCode).toBe(401)
+    const recoveredLogin = await loginRequest(recoveredPassword)
+    expect(recoveredLogin.statusCode).toBe(200)
+    const revoked = await app!.inject({
+      method: 'GET',
+      url: '/api/owner/session',
+      headers: { cookie: previousCookie },
+    })
+    expect(revoked.statusCode).toBe(401)
+
+    await app!.close()
+    app = undefined
+    await createApp(recoveredHash)
+    const persisted = await app!.inject({
+      method: 'GET',
+      url: '/api/owner/session',
+      headers: { cookie: cookieFrom(recoveredLogin) },
+    })
+    expect(persisted.statusCode).toBe(200)
+  })
+
   it('меняет Argon2id-пароль, отзывает все старые cookie и выдаёт новую сессию с CSRF', async () => {
     await createApp()
     const firstLogin = await loginRequest()

@@ -13,18 +13,21 @@ export const defaultDatabasePath = path.resolve(
   '../../data/calendar.sqlite',
 )
 
-export function openDatabase(databasePath = defaultDatabasePath) {
+export function openDatabase(
+  databasePath = defaultDatabasePath,
+  migrationsDirectory = path.join(import.meta.dirname, 'migrations'),
+) {
   mkdirSync(path.dirname(databasePath), { recursive: true })
   const database = new DatabaseSync(databasePath, {
     enableForeignKeyConstraints: true,
     timeout: 5000,
   })
   database.exec('PRAGMA journal_mode = DELETE')
-  migrateDatabase(database)
+  migrateDatabase(database, migrationsDirectory)
   return database
 }
 
-function migrateDatabase(database: DatabaseSync) {
+function migrateDatabase(database: DatabaseSync, migrationsDirectory: string) {
   database.exec(`
     CREATE TABLE IF NOT EXISTS schema_migrations (
       version TEXT PRIMARY KEY,
@@ -34,7 +37,6 @@ function migrateDatabase(database: DatabaseSync) {
     )
   `)
 
-  const migrationsDirectory = path.join(import.meta.dirname, 'migrations')
   const migrationFiles = readdirSync(migrationsDirectory)
     .filter((file) => /^\d+_.+\.sql$/.test(file))
     .sort()

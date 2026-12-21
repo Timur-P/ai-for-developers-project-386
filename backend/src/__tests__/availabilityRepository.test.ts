@@ -1,6 +1,7 @@
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import {
   readAvailability,
@@ -75,6 +76,30 @@ describe('Availability repository', () => {
 
     expect(readAvailability(database)).toEqual(before)
     database.close()
+  })
+
+  it('ограниченно повторяет busy и сообщает о временной недоступности хранилища', () => {
+    const database = openDatabase(databasePath)
+    database.exec('PRAGMA busy_timeout = 0')
+    const blocker = new DatabaseSync(databasePath, {
+      enableForeignKeyConstraints: true,
+      timeout: 0,
+    })
+    blocker.exec('BEGIN IMMEDIATE')
+
+    try {
+      expect(() => replaceAvailability(database, initial)).toThrowError(
+        expect.objectContaining({
+          status: 503,
+          code: 'TEMPORARY_UNAVAILABLE',
+          retryAfter: 1,
+        }),
+      )
+    } finally {
+      blocker.exec('ROLLBACK')
+      blocker.close()
+      database.close()
+    }
   })
 
   it('не затрагивает существующие бронирования при полной замене', () => {
