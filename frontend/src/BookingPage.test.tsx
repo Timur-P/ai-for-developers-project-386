@@ -1,7 +1,19 @@
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import BookingPage from './BookingPage'
-import { getMeetingTypeSlots, createBooking, OwnerApiError } from './client'
+import {
+  getMeetingTypeSlots,
+  getMeetingType,
+  createBooking,
+  OwnerApiError,
+} from './client'
 import type { MeetingType } from './meetingTypes'
 import type { components } from './client/api'
 
@@ -10,6 +22,7 @@ vi.mock('./client', async (importOriginal) => {
   return {
     ...actual,
     getMeetingTypeSlots: vi.fn(),
+    getMeetingType: vi.fn(),
     createBooking: vi.fn(),
   }
 })
@@ -17,6 +30,7 @@ vi.mock('./client', async (importOriginal) => {
 type AvailableSlots = components['schemas']['AvailableSlots']
 
 const getMeetingTypeSlotsMock = vi.mocked(getMeetingTypeSlots)
+const getMeetingTypeMock = vi.mocked(getMeetingType)
 const createBookingMock = vi.mocked(createBooking)
 const meetingType: MeetingType = {
   id: '00000000-0000-4000-8000-000000000001',
@@ -58,9 +72,24 @@ const availableSlots: AvailableSlots = {
   ],
 }
 
+const confirmation: components['schemas']['BookingConfirmation'] = {
+  booking: {
+    meetingType: {
+      name: 'Знакомство',
+      description: 'Обсудим задачу.',
+      durationMinutes: 30,
+    },
+    startAt: '2027-01-01T09:00:00.000Z',
+    endAt: '2027-01-01T09:30:00.000Z',
+    status: 'confirmed',
+  },
+  confirmationToken: 'test-confirmation-token',
+}
+
 let resolveSlots!: (slots: AvailableSlots) => void
 
 beforeEach(() => {
+  getMeetingTypeMock.mockResolvedValue(meetingType)
   const original = Intl.DateTimeFormat.prototype.resolvedOptions
   vi.spyOn(Intl.DateTimeFormat.prototype, 'resolvedOptions').mockImplementation(
     function (this: Intl.DateTimeFormat) {
@@ -77,7 +106,9 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup()
+  sessionStorage.clear()
   getMeetingTypeSlotsMock.mockReset()
+  getMeetingTypeMock.mockReset()
   createBookingMock.mockReset()
   vi.restoreAllMocks()
 })
@@ -351,6 +382,7 @@ describe('Восстановление после ошибок создания'
     expect(screen.getByText('Введите телефон E.164')).toBeTruthy()
     expect(screen.getByLabelText(/Имя/)).toHaveProperty('value', ' ')
     expect(screen.getByLabelText(/Телефон/)).toHaveProperty('value', '999')
+    expect(sessionStorage.length).toBe(0)
 
     fireEvent.click(screen.getByRole('button', { name: 'Назад' }))
     expect(
@@ -360,38 +392,402 @@ describe('Восстановление после ошибок создания'
     ).toBe('true')
   })
 
-  it('при SLOT_CONFLICT обновляет слоты, сбрасывает время и сохраняет контакты', async () => {
+  it('при IDEMPOTENCY_KEY_CONFLICT не подменяет ключ и требует явной проверки данных', async () => {
     getMeetingTypeSlotsMock.mockResolvedValue(availableSlots)
     createBookingMock.mockRejectedValue(
       new OwnerApiError(
         409,
-        'Выбранное время больше недоступно. Выберите другое',
+        'Ключ идемпотентности уже использован для другого запроса',
         [],
-        'SLOT_CONFLICT',
+        'IDEMPOTENCY_KEY_CONFLICT',
       ),
     )
     render(<BookingPage meetingType={meetingType} />)
     await openReview()
 
     fireEvent.click(screen.getByRole('button', { name: 'Подтвердить запись' }))
+
     expect(
       await screen.findByText(
-        'Выбранное время больше недоступно. Выберите другое',
+        'Не удалось безопасно повторить запрос. Обновите страницу или измените данные перед новой попыткой',
       ),
     ).toBeTruthy()
-    expect(getMeetingTypeSlotsMock).toHaveBeenCalledTimes(2)
+    expect(sessionStorage.length).toBe(0)
     expect(
-      (await screen.findByRole('button', { name: '12:00' })).getAttribute(
-        'aria-pressed',
-      ),
-    ).toBe('false')
+      (
+        screen.getByRole('button', {
+          name: 'Подтвердить запись',
+        }) as HTMLButtonElement
+      ).disabled,
+    ).toBe(true)
+    expect(
+      screen.getByRole('button', { name: 'Обновить страницу' }),
+    ).toBeTruthy()
+    expect(createBookingMock).toHaveBeenCalledOnce()
+  })
 
-    fireEvent.click(screen.getByRole('button', { name: '12:30' }))
+  it.each([
+    [
+      409,
+      'MEETING_TYPE_UNAVAILABLE',
+      'Этот тип встречи больше недоступен для записи. Выберите другой тип',
+    ],
+    [
+      404,
+      'MEETING_TYPE_NOT_FOUND',
+      'Тип встречи не найден. Выберите другой тип',
+    ],
+  ] as const)(
+    'при %s возвращает в каталог с объяснением',
+    async (status, code, message) => {
+      getMeetingTypeSlotsMock.mockResolvedValue(availableSlots)
+      createBookingMock.mockRejectedValue(
+        new OwnerApiError(status, message, [], code),
+      )
+      const onBackToCatalog = vi.fn()
+      render(
+        <BookingPage
+          meetingType={meetingType}
+          onBackToCatalog={onBackToCatalog}
+        />,
+      )
+      await openReview()
+
+      fireEvent.click(
+        screen.getByRole('button', { name: 'Подтвердить запись' }),
+      )
+
+      await waitFor(() => expect(onBackToCatalog).toHaveBeenCalledWith(message))
+      expect(sessionStorage.length).toBe(0)
+    },
+  )
+
+  it('при MEETING_TYPE_CHANGED обновляет тип и длительность и возвращает к выбору времени', async () => {
+    getMeetingTypeSlotsMock.mockResolvedValue(availableSlots)
+    getMeetingTypeMock.mockResolvedValue({
+      ...meetingType,
+      durationMinutes: 45,
+    })
+    createBookingMock.mockRejectedValueOnce(
+      new OwnerApiError(
+        409,
+        'Длительность выбранного типа встречи изменилась',
+        [],
+        'MEETING_TYPE_CHANGED',
+      ),
+    )
+    render(<BookingPage meetingType={meetingType} />)
+    await openReview()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Подтвердить запись' }))
+
+    expect(
+      await screen.findByText(
+        'Условия выбранного типа встречи изменились. Выберите время снова',
+      ),
+    ).toBeTruthy()
+    expect(getMeetingTypeMock).toHaveBeenCalledWith(meetingType.id)
+    expect(getMeetingTypeSlotsMock).toHaveBeenCalledTimes(2)
+    expect(sessionStorage.length).toBe(0)
+
+    fireEvent.click(await screen.findByRole('button', { name: '12:00' }))
     fireEvent.click(screen.getByRole('button', { name: 'Далее' }))
     expect(screen.getByLabelText(/Имя/)).toHaveProperty('value', 'Ада')
-    expect(screen.getByLabelText(/Телефон/)).toHaveProperty(
-      'value',
-      '+79991234567',
+    fireEvent.click(screen.getByRole('button', { name: 'Далее' }))
+    expect(screen.getByText('45 минут')).toBeTruthy()
+  })
+
+  it.each(['SLOT_CONFLICT', 'SLOT_UNAVAILABLE'] as const)(
+    'при %s очищает pending, принудительно обновляет каталог и слоты, сбрасывает время и сохраняет контакты',
+    async (code) => {
+      getMeetingTypeSlotsMock.mockResolvedValue(availableSlots)
+      createBookingMock.mockRejectedValue(
+        new OwnerApiError(
+          409,
+          'Выбранное время больше недоступно. Выберите другое',
+          [],
+          code,
+        ),
+      )
+      const onCatalogRefresh = vi.fn()
+      render(
+        <BookingPage
+          meetingType={meetingType}
+          onCatalogRefresh={onCatalogRefresh}
+        />,
+      )
+      await openReview()
+
+      fireEvent.click(
+        screen.getByRole('button', { name: 'Подтвердить запись' }),
+      )
+      expect(
+        await screen.findByText(
+          'Выбранное время больше недоступно. Выберите другое',
+        ),
+      ).toBeTruthy()
+      expect(sessionStorage.length).toBe(0)
+      expect(onCatalogRefresh).toHaveBeenCalledOnce()
+      expect(getMeetingTypeSlotsMock).toHaveBeenCalledTimes(2)
+      expect(
+        (await screen.findByRole('button', { name: '12:00' })).getAttribute(
+          'aria-pressed',
+        ),
+      ).toBe('false')
+
+      fireEvent.click(screen.getByRole('button', { name: '12:30' }))
+      fireEvent.click(screen.getByRole('button', { name: 'Далее' }))
+      expect(screen.getByLabelText(/Имя/)).toHaveProperty('value', 'Ада')
+      expect(screen.getByLabelText(/Телефон/)).toHaveProperty(
+        'value',
+        '+79991234567',
+      )
+    },
+  )
+
+  it('восстанавливает после перезагрузки ключ, контакты и обзор, даже если исходный слот исчез из доступности', async () => {
+    getMeetingTypeSlotsMock.mockResolvedValue(availableSlots)
+    createBookingMock.mockRejectedValueOnce(new TypeError('response lost'))
+    const firstRender = render(<BookingPage meetingType={meetingType} />)
+    await openReview()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Подтвердить запись' }))
+    await screen.findByText('Не удалось создать запись. Повторите попытку')
+    const firstKey = createBookingMock.mock.calls[0][0]
+    const firstInput = createBookingMock.mock.calls[0][1]
+    firstRender.unmount()
+
+    getMeetingTypeSlotsMock.mockResolvedValue({
+      ...availableSlots,
+      days: [availableSlots.days[1]],
+    })
+    createBookingMock.mockResolvedValueOnce(confirmation)
+    render(<BookingPage meetingType={meetingType} />)
+
+    expect(
+      await screen.findByRole('heading', { name: 'Проверьте запись' }),
+    ).toBeTruthy()
+    expect(screen.getByText('Ада')).toBeTruthy()
+    expect(screen.getByText('+79991234567')).toBeTruthy()
+    expect(screen.getByText('12:00–12:30')).toBeTruthy()
+    expect(
+      screen.getByText(
+        'Предыдущий запрос мог быть принят. Повторите его с тем же ключом',
+      ),
+    ).toBeTruthy()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Подтвердить запись' }))
+    await screen.findByRole('heading', { name: 'Запись подтверждена' })
+    expect(createBookingMock).toHaveBeenCalledTimes(2)
+    expect(createBookingMock.mock.calls[1][0]).toBe(firstKey)
+    expect(createBookingMock.mock.calls[1][1]).toEqual(firstInput)
+  })
+
+  it('при активации вкладки обновляет доступность без потери pending и ключа', async () => {
+    getMeetingTypeSlotsMock.mockResolvedValue(availableSlots)
+    createBookingMock
+      .mockRejectedValueOnce(new TypeError('response lost'))
+      .mockResolvedValueOnce(confirmation)
+    render(<BookingPage meetingType={meetingType} />)
+    await openReview()
+    fireEvent.click(screen.getByRole('button', { name: 'Подтвердить запись' }))
+    await screen.findByText('Не удалось создать запись. Повторите попытку')
+    const firstKey = createBookingMock.mock.calls[0][0]
+
+    act(() => {
+      document.dispatchEvent(new Event('visibilitychange'))
+    })
+
+    expect(
+      await screen.findByRole('heading', { name: 'Проверьте запись' }),
+    ).toBeTruthy()
+    expect(getMeetingTypeSlotsMock).toHaveBeenCalledTimes(2)
+    expect(sessionStorage.length).toBe(1)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Подтвердить запись' }))
+    await screen.findByRole('heading', { name: 'Запись подтверждена' })
+    expect(createBookingMock.mock.calls[1][0]).toBe(firstKey)
+  })
+
+  it('после явного редактирования отбрасывает сохранённый запрос и создаёт новый ключ', async () => {
+    getMeetingTypeSlotsMock.mockResolvedValue(availableSlots)
+    createBookingMock
+      .mockRejectedValueOnce(new TypeError('network down'))
+      .mockResolvedValueOnce(confirmation)
+    render(<BookingPage meetingType={meetingType} />)
+    await openReview()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Подтвердить запись' }))
+    await screen.findByText('Не удалось создать запись. Повторите попытку')
+    const firstKey = createBookingMock.mock.calls[0][0]
+
+    fireEvent.click(screen.getByRole('button', { name: 'Назад' }))
+    fireEvent.change(screen.getByLabelText(/Имя/), {
+      target: { value: 'Грейс Хоппер' },
+    })
+    expect(sessionStorage.length).toBe(0)
+    fireEvent.click(screen.getByRole('button', { name: 'Далее' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Подтвердить запись' }))
+
+    await screen.findByRole('heading', { name: 'Запись подтверждена' })
+    expect(createBookingMock.mock.calls[1][0]).not.toBe(firstKey)
+    expect(createBookingMock.mock.calls[1][1].guest.name).toBe('Грейс Хоппер')
+  })
+
+  it('после исчерпания retry 503 оставляет ручной повтор с тем же ключом', async () => {
+    getMeetingTypeSlotsMock.mockResolvedValue(availableSlots)
+    const unavailable = new OwnerApiError(
+      503,
+      'Хранилище временно недоступно. Повторите попытку',
+      [],
+      'TEMPORARY_UNAVAILABLE',
+      0,
     )
+    createBookingMock
+      .mockRejectedValueOnce(unavailable)
+      .mockRejectedValueOnce(unavailable)
+      .mockResolvedValueOnce(confirmation)
+    render(<BookingPage meetingType={meetingType} />)
+    await openReview()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Подтвердить запись' }))
+
+    expect(
+      await screen.findByText(
+        'Хранилище временно недоступно. Повторите через 0 сек.',
+      ),
+    ).toBeTruthy()
+    expect(createBookingMock).toHaveBeenCalledTimes(2)
+    expect(sessionStorage.length).toBe(1)
+    const firstKey = createBookingMock.mock.calls[0][0]
+
+    fireEvent.click(screen.getByRole('button', { name: 'Подтвердить запись' }))
+    await screen.findByRole('heading', { name: 'Запись подтверждена' })
+    expect(createBookingMock).toHaveBeenCalledTimes(3)
+    expect(createBookingMock.mock.calls[2][0]).toBe(firstKey)
+  })
+
+  it.each([500, 502])(
+    'при неизвестном результате %s сохраняет ключ для повтора',
+    async (status) => {
+      getMeetingTypeSlotsMock.mockResolvedValue(availableSlots)
+      createBookingMock
+        .mockRejectedValueOnce(
+          new OwnerApiError(
+            status,
+            'Не удалось выполнить запрос',
+            [],
+            status === 500 ? 'INTERNAL_ERROR' : undefined,
+          ),
+        )
+        .mockResolvedValueOnce(confirmation)
+      render(<BookingPage meetingType={meetingType} />)
+      await openReview()
+
+      fireEvent.click(
+        screen.getByRole('button', { name: 'Подтвердить запись' }),
+      )
+      await screen.findByText('Не удалось выполнить запрос')
+      expect(sessionStorage.length).toBe(1)
+      const firstKey = createBookingMock.mock.calls[0][0]
+
+      fireEvent.click(
+        screen.getByRole('button', { name: 'Подтвердить запись' }),
+      )
+      await screen.findByRole('heading', { name: 'Запись подтверждена' })
+      expect(createBookingMock.mock.calls[1][0]).toBe(firstKey)
+    },
+  )
+
+  it('при 503 один раз автоматически повторяет после Retry-After с тем же ключом', async () => {
+    getMeetingTypeSlotsMock.mockResolvedValue(availableSlots)
+    createBookingMock
+      .mockRejectedValueOnce(
+        new OwnerApiError(
+          503,
+          'Хранилище временно недоступно. Повторите попытку',
+          [],
+          'TEMPORARY_UNAVAILABLE',
+          0,
+        ),
+      )
+      .mockResolvedValueOnce(confirmation)
+    render(<BookingPage meetingType={meetingType} />)
+    await openReview()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Подтвердить запись' }))
+
+    expect(
+      await screen.findByRole('heading', { name: 'Запись подтверждена' }),
+    ).toBeTruthy()
+    expect(createBookingMock).toHaveBeenCalledTimes(2)
+    expect(createBookingMock.mock.calls[1][0]).toBe(
+      createBookingMock.mock.calls[0][0],
+    )
+    expect(createBookingMock.mock.calls[1][1]).toEqual(
+      createBookingMock.mock.calls[0][1],
+    )
+  })
+
+  it('при 429 показывает Retry-After и повторяет вручную с тем же ключом', async () => {
+    getMeetingTypeSlotsMock.mockResolvedValue(availableSlots)
+    createBookingMock
+      .mockRejectedValueOnce(
+        new OwnerApiError(
+          429,
+          'Слишком много попыток записи. Повторите позже',
+          [],
+          'RATE_LIMITED',
+          7,
+        ),
+      )
+      .mockResolvedValueOnce(confirmation)
+    render(<BookingPage meetingType={meetingType} />)
+    await openReview()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Подтвердить запись' }))
+
+    expect(
+      await screen.findByText(
+        'Слишком много попыток записи. Повторите через 7 сек.',
+      ),
+    ).toBeTruthy()
+    expect(sessionStorage.length).toBe(1)
+    const firstKey = createBookingMock.mock.calls[0][0]
+
+    fireEvent.click(screen.getByRole('button', { name: 'Подтвердить запись' }))
+    await screen.findByRole('heading', { name: 'Запись подтверждена' })
+    expect(createBookingMock.mock.calls[1][0]).toBe(firstKey)
+  })
+
+  it('сохраняет ключ и payload в sessionStorage при сетевом сбое и повторяет с тем же ключом', async () => {
+    getMeetingTypeSlotsMock.mockResolvedValue(availableSlots)
+    createBookingMock
+      .mockRejectedValueOnce(new TypeError('network down'))
+      .mockResolvedValueOnce(confirmation)
+    render(<BookingPage meetingType={meetingType} />)
+    await openReview()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Подтвердить запись' }))
+    expect(
+      await screen.findByText('Не удалось создать запись. Повторите попытку'),
+    ).toBeTruthy()
+    expect(sessionStorage.length).toBe(1)
+    const firstKey = createBookingMock.mock.calls[0][0]
+    const stored = sessionStorage.getItem(sessionStorage.key(0)!)
+    expect(stored).toContain(firstKey)
+    expect(stored).toContain('+79991234567')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Подтвердить запись' }))
+
+    expect(
+      await screen.findByRole('heading', { name: 'Запись подтверждена' }),
+    ).toBeTruthy()
+    expect(createBookingMock).toHaveBeenCalledTimes(2)
+    expect(createBookingMock.mock.calls[1][0]).toBe(firstKey)
+    expect(createBookingMock.mock.calls[1][1]).toEqual(
+      createBookingMock.mock.calls[0][1],
+    )
+    expect(sessionStorage.length).toBe(0)
   })
 })

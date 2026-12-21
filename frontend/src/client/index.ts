@@ -44,7 +44,7 @@ export async function createBooking(
     params: { header: { 'Idempotency-Key': idempotencyKey } },
     body: input,
   })
-  if (error || !data) throw apiError(response.status, error)
+  if (error || !data) throw apiError(response.status, error, response)
   return data
 }
 
@@ -197,12 +197,23 @@ export class OwnerApiError extends Error {
     message: string,
     public readonly fieldErrors: components['schemas']['FieldError'][] = [],
     public readonly code?: components['schemas']['ErrorCode'],
+    public readonly retryAfter?: number,
   ) {
     super(message)
   }
 }
 
-function apiError(status: number, error: unknown) {
+function apiError(status: number, error: unknown, response?: Response) {
+  const retryAfterHeader = response?.headers.get('Retry-After')
+  const parsedRetryAfter = retryAfterHeader
+    ? Number(retryAfterHeader)
+    : undefined
+  const retryAfter =
+    parsedRetryAfter !== undefined &&
+    Number.isFinite(parsedRetryAfter) &&
+    parsedRetryAfter >= 0
+      ? parsedRetryAfter
+      : undefined
   const details =
     typeof error === 'object' &&
     error !== null &&
@@ -218,6 +229,7 @@ function apiError(status: number, error: unknown) {
       : 'Не удалось выполнить запрос',
     Array.isArray(details?.fieldErrors) ? details.fieldErrors : [],
     details?.code,
+    retryAfter,
   )
 }
 
