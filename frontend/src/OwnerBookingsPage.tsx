@@ -104,6 +104,23 @@ function BookingCard({
   )
 }
 
+interface BookingsViewState {
+  loaded?: LoadedBookings
+  loadError: boolean
+  loadingMore: boolean
+  loadMoreError: boolean
+  loadAttempt: number
+}
+
+function emptyViewState(): BookingsViewState {
+  return {
+    loadError: false,
+    loadingMore: false,
+    loadMoreError: false,
+    loadAttempt: 0,
+  }
+}
+
 export default function OwnerBookingsPage({
   onSessionExpired,
 }: {
@@ -114,16 +131,26 @@ export default function OwnerBookingsPage({
       ? 'past'
       : 'upcoming',
   )
-  const [loaded, setLoaded] = useState<LoadedBookings>()
-  const [loadError, setLoadError] = useState(false)
-  const [loadAttempt, setLoadAttempt] = useState(0)
+  const [states, setStates] = useState<
+    Record<OwnerBookingView, BookingsViewState>
+  >(() => ({ upcoming: emptyViewState(), past: emptyViewState() }))
+  const { loaded, loadError, loadingMore, loadMoreError, loadAttempt } =
+    states[view]
 
   useEffect(() => {
     let active = true
     Promise.all([getOwnerBookings(view), getOwnerAvailability()])
       .then(([collection, availability]) => {
         if (active) {
-          setLoaded({ collection, timeZone: availability.timeZone })
+          setStates((current) => ({
+            ...current,
+            [view]: {
+              ...current[view],
+              loaded: { collection, timeZone: availability.timeZone },
+              loadError: false,
+              loadMoreError: false,
+            },
+          }))
         }
       })
       .catch((error: unknown) => {
@@ -132,18 +159,130 @@ export default function OwnerBookingsPage({
           onSessionExpired?.()
           return
         }
-        setLoadError(true)
+        setStates((current) => ({
+          ...current,
+          [view]: { ...current[view], loadError: true },
+        }))
       })
     return () => {
       active = false
     }
   }, [loadAttempt, onSessionExpired, view])
 
+  useEffect(() => {
+    const reload = () => {
+      if (document.visibilityState !== 'visible') return
+      setStates((current) => ({
+        ...current,
+        [view]: {
+          ...current[view],
+          loadError: false,
+          loadMoreError: false,
+          loadingMore: false,
+          loadAttempt: current[view].loadAttempt + 1,
+        },
+      }))
+    }
+    document.addEventListener('visibilitychange', reload)
+    return () => document.removeEventListener('visibilitychange', reload)
+  }, [view])
+
   const changeView = (nextView: OwnerBookingView) => {
-    setLoaded(undefined)
-    setLoadError(false)
+    setStates((current) => ({
+      ...current,
+      [nextView]: {
+        ...current[nextView],
+        loadError: false,
+        loadMoreError: false,
+        loadingMore: false,
+        loadAttempt: current[nextView].loadAttempt + 1,
+      },
+    }))
     setView(nextView)
     navigate(`/owner?view=${nextView}`)
+  }
+
+  const refresh = () => {
+    setStates((current) => ({
+      ...current,
+      [view]: {
+        ...current[view],
+        loadError: false,
+        loadMoreError: false,
+        loadingMore: false,
+        loadAttempt: current[view].loadAttempt + 1,
+      },
+    }))
+  }
+
+  const loadMore = async () => {
+    const cursor = loaded?.collection.nextCursor
+    if (!cursor) return
+    const requestView = view
+    const requestAttempt = loadAttempt
+    setStates((current) => ({
+      ...current,
+      [requestView]: {
+        ...current[requestView],
+        loadingMore: true,
+        loadMoreError: false,
+      },
+    }))
+    try {
+      const collection = await getOwnerBookings(requestView, cursor)
+      setStates((current) => {
+        const currentLoaded = current[requestView].loaded
+        if (
+          current[requestView].loadAttempt !== requestAttempt ||
+          currentLoaded?.collection.nextCursor !== cursor
+        ) {
+          return current
+        }
+        return {
+          ...current,
+          [requestView]: {
+            ...current[requestView],
+            loaded: currentLoaded
+              ? {
+                  ...currentLoaded,
+                  collection: {
+                    items: [
+                      ...currentLoaded.collection.items,
+                      ...collection.items,
+                    ],
+                    nextCursor: collection.nextCursor,
+                  },
+                }
+              : currentLoaded,
+          },
+        }
+      })
+    } catch (error: unknown) {
+      if (error instanceof OwnerApiError && error.status === 401) {
+        onSessionExpired?.()
+      } else {
+        setStates((current) =>
+          current[requestView].loadAttempt !== requestAttempt
+            ? current
+            : {
+                ...current,
+                [requestView]: {
+                  ...current[requestView],
+                  loadMoreError: true,
+                },
+              },
+        )
+      }
+    } finally {
+      setStates((current) =>
+        current[requestView].loadAttempt !== requestAttempt
+          ? current
+          : {
+              ...current,
+              [requestView]: { ...current[requestView], loadingMore: false },
+            },
+      )
+    }
   }
 
   return (
@@ -159,18 +298,14 @@ export default function OwnerBookingsPage({
         <Tab value="upcoming" label="Предстоящие" />
         <Tab value="past" label="Прошедшие" />
       </Tabs>
-      {loadError ? (
+      <Button variant="outlined" onClick={refresh}>
+        Обновить
+      </Button>
+      {loadError && !loaded ? (
         <Alert
           severity="error"
           action={
-            <Button
-              color="inherit"
-              onClick={() => {
-                setLoaded(undefined)
-                setLoadError(false)
-                setLoadAttempt((attempt) => attempt + 1)
-              }}
-            >
+            <Button color="inherit" onClick={refresh}>
               Повторить
             </Button>
           }
@@ -181,6 +316,18 @@ export default function OwnerBookingsPage({
         <Typography>Загрузка встреч…</Typography>
       ) : (
         <>
+          {loadError && (
+            <Alert
+              severity="error"
+              action={
+                <Button color="inherit" onClick={refresh}>
+                  Повторить
+                </Button>
+              }
+            >
+              Не удалось загрузить встречи
+            </Alert>
+          )}
           <Typography>Часовой пояс: {loaded.timeZone}</Typography>
           {loaded.collection.items.length === 0 ? (
             <Typography>
@@ -196,6 +343,28 @@ export default function OwnerBookingsPage({
                 timeZone={loaded.timeZone}
               />
             ))
+          )}
+          {loadMoreError && (
+            <Alert
+              severity="error"
+              action={
+                <Button color="inherit" onClick={loadMore}>
+                  Повторить
+                </Button>
+              }
+            >
+              Не удалось загрузить встречи
+            </Alert>
+          )}
+          {loaded.collection.nextCursor && (
+            <Button
+              variant="outlined"
+              disabled={loadingMore}
+              aria-busy={loadingMore}
+              onClick={loadMore}
+            >
+              Показать ещё
+            </Button>
           )}
         </>
       )}

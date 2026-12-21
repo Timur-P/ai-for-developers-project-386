@@ -13,6 +13,7 @@ export function encodeOwnerBookingCursor(cursor: OwnerBookingCursor) {
     JSON.stringify({
       version: 1,
       view: cursor.view,
+      direction: cursor.view === 'upcoming' ? 'ASC' : 'DESC',
       startAt: cursor.startAt,
       id: cursor.id,
     }),
@@ -24,9 +25,11 @@ export function decodeOwnerBookingCursor(
   view: OwnerBookingView,
 ): OwnerBookingCursor {
   try {
-    const parsed: unknown = JSON.parse(
-      Buffer.from(value, 'base64url').toString(),
-    )
+    const decoded = Buffer.from(value, 'base64url')
+    if (decoded.toString('base64url') !== value) {
+      throw new InvalidOwnerBookingCursor()
+    }
+    const parsed: unknown = JSON.parse(decoded.toString())
     if (
       typeof parsed !== 'object' ||
       parsed === null ||
@@ -34,6 +37,8 @@ export function decodeOwnerBookingCursor(
       parsed.version !== 1 ||
       !('view' in parsed) ||
       parsed.view !== view ||
+      !('direction' in parsed) ||
+      parsed.direction !== (view === 'upcoming' ? 'ASC' : 'DESC') ||
       !('startAt' in parsed) ||
       typeof parsed.startAt !== 'number' ||
       !Number.isSafeInteger(parsed.startAt) ||
