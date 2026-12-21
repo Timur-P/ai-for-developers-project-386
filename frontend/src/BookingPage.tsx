@@ -140,6 +140,29 @@ export default function BookingPage({
   const [confirmation, setConfirmation] = useState<BookingConfirmation>()
 
   useEffect(() => {
+    const syncStep = (event: PopStateEvent) => {
+      const historyStep = event.state?.bookingStep
+      if (historyStep === 0 || historyStep === 1 || historyStep === 2) {
+        setStep(historyStep)
+      }
+    }
+    window.addEventListener('popstate', syncStep)
+    return () => window.removeEventListener('popstate', syncStep)
+  }, [])
+
+  const changeStep = (nextStep: number) => {
+    window.history.replaceState(
+      { ...window.history.state, bookingStep: step },
+      '',
+    )
+    window.history.pushState(
+      { ...window.history.state, bookingStep: nextStep },
+      '',
+    )
+    setStep(nextStep)
+  }
+
+  useEffect(() => {
     setCurrentMeetingType(meetingType)
   }, [meetingType])
 
@@ -481,7 +504,7 @@ export default function BookingPage({
                   <Button
                     variant="contained"
                     disabled={!selectedSlot}
-                    onClick={() => setStep(1)}
+                    onClick={() => changeStep(1)}
                   >
                     Далее
                   </Button>
@@ -530,8 +553,8 @@ export default function BookingPage({
                 onChange={(event) => updateGuest('comment', event.target.value)}
               />
               <Stack direction="row" spacing={2}>
-                <Button onClick={() => setStep(0)}>Назад</Button>
-                <Button variant="contained" onClick={() => setStep(2)}>
+                <Button onClick={() => changeStep(0)}>Назад</Button>
+                <Button variant="contained" onClick={() => changeStep(2)}>
                   Далее
                 </Button>
               </Stack>
@@ -571,7 +594,7 @@ export default function BookingPage({
                     Обновить страницу
                   </Button>
                 )}
-                <Button disabled={submitting} onClick={() => setStep(1)}>
+                <Button disabled={submitting} onClick={() => changeStep(1)}>
                   Назад
                 </Button>
                 <Button

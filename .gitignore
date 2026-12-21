@@ -9,3 +9,5 @@ tsp-output/
 .env
 frontend/dist/
 backend/dist/
+test-results/
+playwright-report/
