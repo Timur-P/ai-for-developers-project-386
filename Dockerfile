@@ -26,6 +26,7 @@ COPY --from=backend-build /app/backend/dist /app/backend/dist
 COPY --from=backend-build /app/node_modules /app/node_modules
 
 ENV FRONTEND_DIST=/app/frontend/dist
+ENV NODE_ENV=production
 ENV PORT=3000
 
 EXPOSE 3000

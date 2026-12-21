@@ -1,6 +1,10 @@
 import type { FastifyError, FastifyInstance } from 'fastify'
+import { readFileSync } from 'node:fs'
 
-export function registerApiContract(app: FastifyInstance) {
+export function registerApiContract(
+  app: FastifyInstance,
+  spaIndexPath?: string,
+) {
   app.removeContentTypeParser('text/plain')
 
   app.addHook('onSend', async (request, reply) => {
@@ -10,7 +14,18 @@ export function registerApiContract(app: FastifyInstance) {
     }
   })
 
-  app.setNotFoundHandler(async (_request, reply) => {
+  app.setNotFoundHandler(async (request, reply) => {
+    const pathname = request.url.split('?', 1)[0]
+    if (
+      spaIndexPath &&
+      ['GET', 'HEAD'].includes(request.method) &&
+      pathname !== '/api' &&
+      !pathname.startsWith('/api/')
+    ) {
+      reply.type('text/html; charset=utf-8').send(readFileSync(spaIndexPath))
+      return
+    }
+
     reply.code(404).send({
       error: {
         code: 'NOT_FOUND',
