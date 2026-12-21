@@ -1,6 +1,10 @@
 import createClient from 'openapi-fetch'
 import type { components, paths } from './api'
-import type { MeetingType } from '../meetingTypes'
+import type {
+  MeetingType,
+  OwnerMeetingType,
+  OwnerMeetingTypeInput,
+} from '../meetingTypes'
 
 export const client = createClient<paths>({
   baseUrl: import.meta.env.VITE_API_URL || window.location.origin,
@@ -19,27 +23,60 @@ export async function getMeetingTypes(): Promise<MeetingType[]> {
 
 export type OwnerSession = components['schemas']['OwnerSession']
 
+export async function getOwnerMeetingTypes(
+  status: 'active' | 'archived',
+): Promise<OwnerMeetingType[]> {
+  const { data, error, response } = await client.GET(
+    '/api/owner/meeting-types',
+    { params: { query: { status } } },
+  )
+  if (error || !data) throw apiError(response.status, error)
+  return data.items
+}
+
+export async function createOwnerMeetingType(
+  input: OwnerMeetingTypeInput,
+  csrfToken: string,
+): Promise<OwnerMeetingType> {
+  const { data, error, response } = await client.POST(
+    '/api/owner/meeting-types',
+    {
+      params: {
+        header: { Origin: window.location.origin, 'X-CSRF-Token': csrfToken },
+      },
+      body: input,
+    },
+  )
+  if (error || !data) throw apiError(response.status, error)
+  return data
+}
+
 export class OwnerApiError extends Error {
   constructor(
     public readonly status: number,
     message: string,
+    public readonly fieldErrors: components['schemas']['FieldError'][] = [],
   ) {
     super(message)
   }
 }
 
 function apiError(status: number, error: unknown) {
-  const message =
+  const details =
     typeof error === 'object' &&
     error !== null &&
     'error' in error &&
     typeof error.error === 'object' &&
-    error.error !== null &&
-    'message' in error.error &&
-    typeof error.error.message === 'string'
-      ? error.error.message
-      : 'Не удалось выполнить запрос'
-  return new OwnerApiError(status, message)
+    error.error !== null
+      ? (error.error as components['schemas']['ErrorDetails'])
+      : undefined
+  return new OwnerApiError(
+    status,
+    typeof details?.message === 'string'
+      ? details.message
+      : 'Не удалось выполнить запрос',
+    Array.isArray(details?.fieldErrors) ? details.fieldErrors : [],
+  )
 }
 
 export async function getOwnerSession(): Promise<OwnerSession> {

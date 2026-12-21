@@ -6,6 +6,8 @@ import {
   OwnerApiError,
   type OwnerSession,
 } from './client'
+import OwnerMeetingTypesPage from './OwnerMeetingTypesPage'
+import OwnerMeetingTypeForm from './OwnerMeetingTypeForm'
 import { navigate } from './navigation'
 
 export default function OwnerPage() {
@@ -49,6 +51,13 @@ export default function OwnerPage() {
         <Typography>Проверка сессии…</Typography>
       </Container>
     )
+  }
+
+  if (window.location.pathname === '/owner/meeting-types') {
+    return <OwnerMeetingTypesPage />
+  }
+  if (window.location.pathname === '/owner/meeting-types/new') {
+    return <OwnerMeetingTypeForm csrfToken={session.csrfToken} />
   }
 
   return (
