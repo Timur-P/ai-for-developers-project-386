@@ -32,7 +32,8 @@ Single-context layout with a root `GLOSSARY.md` and `docs/adr/`. See `docs/agent
 - `npm run openapi:check` — генерация и проверка чистого diff для `openapi/openapi.yaml` и `frontend/src/client/api.d.ts`.
 - `npm run lint` — ESLint и проверка форматирования Prettier для frontend/backend.
 - `npm run typecheck` — проверка чистой генерации OpenAPI/SDK и типов frontend/backend через `tsc`.
-- `npm run test` — Vitest для frontend и backend; сейчас один smoke-тест healthcheck backend.
+- `npm run test` — Vitest для frontend и backend; unit, repository, API и jsdom UI-тесты.
+- `npm run test:e2e` — production-сборка и Playwright Chromium против настоящего backend с изолированными портами и файловой SQLite; требуется `npx playwright install chromium` после установки зависимостей.
 - `npm run check` — строго последовательный запуск `lint -> typecheck -> test`; любая ошибка завершает команду с ненулевым кодом.
 
 ### Backend
@@ -43,7 +44,7 @@ Single-context layout with a root `GLOSSARY.md` and `docs/adr/`. See `docs/agent
 - Healthcheck: `GET http://localhost:3000/health` → `200 {"status":"ok"}`.
 
 ## CI
-- `.github/workflows/check.yml` запускает `npm run check` на Node.js 22.20.0 для pull request и push в `main`.
+- `.github/workflows/check.yml` запускает `npm run check` и `npm run test:e2e` на Node.js 22.20.0 для pull request и push в `main`, предварительно устанавливая Playwright Chromium.
 - `.github/workflows/hexlet-check.yml` запускается на каждый push/tag и вызывает `hexlet/project-action@release` с секретом `HEXLET_ID`. Не удалять и не редактировать.
 
 ## Правила для агента
