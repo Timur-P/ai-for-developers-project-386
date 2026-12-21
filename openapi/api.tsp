@@ -471,6 +471,38 @@ op updateOwnerMeetingType(
   | InternalErrorResponse;
 
 @post
+@route("/api/owner/meeting-types/{id}/archive")
+op archiveOwnerMeetingType(
+  @path @format("uuid") id: string,
+  @header("Origin") origin: string,
+  @header("X-CSRF-Token") csrfToken: string,
+):
+  | OwnerMeetingTypeResponse
+  | BadRequestResponse
+  | UnauthorizedResponse
+  | ForbiddenResponse
+  | NotFoundResponse
+  | PayloadTooLargeResponse
+  | UnsupportedMediaTypeResponse
+  | InternalErrorResponse;
+
+@post
+@route("/api/owner/meeting-types/{id}/restore")
+op restoreOwnerMeetingType(
+  @path @format("uuid") id: string,
+  @header("Origin") origin: string,
+  @header("X-CSRF-Token") csrfToken: string,
+):
+  | OwnerMeetingTypeResponse
+  | BadRequestResponse
+  | UnauthorizedResponse
+  | ForbiddenResponse
+  | NotFoundResponse
+  | PayloadTooLargeResponse
+  | UnsupportedMediaTypeResponse
+  | InternalErrorResponse;
+
+@post
 @route("/api/owner/meeting-types")
 op createOwnerMeetingType(
   @header("Origin") origin: string,

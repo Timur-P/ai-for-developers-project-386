@@ -69,7 +69,7 @@ export default function OwnerPage() {
     )
   }
   if (window.location.pathname === '/owner/meeting-types') {
-    return <OwnerMeetingTypesPage />
+    return <OwnerMeetingTypesPage csrfToken={session.csrfToken} />
   }
   if (window.location.pathname === '/owner/meeting-types/new') {
     return <OwnerMeetingTypeForm csrfToken={session.csrfToken} />

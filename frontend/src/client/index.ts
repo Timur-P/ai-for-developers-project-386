@@ -93,6 +93,40 @@ export async function updateOwnerMeetingType(
   return data
 }
 
+export async function archiveOwnerMeetingType(
+  id: string,
+  csrfToken: string,
+): Promise<OwnerMeetingType> {
+  const { data, error, response } = await client.POST(
+    '/api/owner/meeting-types/{id}/archive',
+    {
+      params: {
+        path: { id },
+        header: { Origin: window.location.origin, 'X-CSRF-Token': csrfToken },
+      },
+    },
+  )
+  if (error || !data) throw apiError(response.status, error)
+  return data
+}
+
+export async function restoreOwnerMeetingType(
+  id: string,
+  csrfToken: string,
+): Promise<OwnerMeetingType> {
+  const { data, error, response } = await client.POST(
+    '/api/owner/meeting-types/{id}/restore',
+    {
+      params: {
+        path: { id },
+        header: { Origin: window.location.origin, 'X-CSRF-Token': csrfToken },
+      },
+    },
+  )
+  if (error || !data) throw apiError(response.status, error)
+  return data
+}
+
 export async function createOwnerMeetingType(
   input: OwnerMeetingTypeInput,
   csrfToken: string,
