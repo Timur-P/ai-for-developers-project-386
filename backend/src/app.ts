@@ -12,6 +12,7 @@ import { meetingTypeRoutes } from './routes/meetingTypes.js'
 import { registerOwnerGuard, type OwnerOptions } from './ownerAuth.js'
 import { ownerSessionRoutes } from './routes/ownerSession.js'
 import { availabilityRoutes } from './routes/availability.js'
+import { ownerMeetingTypeRoutes } from './routes/ownerMeetingTypes.js'
 
 interface BuildAppOptions {
   databasePath?: string
@@ -87,6 +88,10 @@ export async function buildApp(options: BuildAppOptions = {}) {
     secureCookies: production,
   })
   app.register(availabilityRoutes, database)
+  app.register(ownerMeetingTypeRoutes, {
+    database,
+    now: options.now ?? Date.now,
+  })
   options.registerRoutes?.(app)
 
   await app.ready()

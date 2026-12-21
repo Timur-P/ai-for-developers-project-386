@@ -1,12 +1,12 @@
-import { verify } from '@node-rs/argon2'
+import { Algorithm, hash, verify } from '@node-rs/argon2'
 import type { FastifyInstance } from 'fastify'
 import {
-  absoluteSessionLifetime,
   clearedSessionCookie,
   createCsrfToken,
   createSessionId,
   hashSessionId,
   idleSessionLifetime,
+  insertOwnerSession,
   sessionCookie,
   type OwnerContext,
 } from '../ownerAuth.js'
@@ -21,7 +21,7 @@ export async function ownerSessionRoutes(
     const settings = database
       .prepare('SELECT password_hash FROM owner_settings WHERE id = 1')
       .get() as { password_hash: string | null }
-    if (settings.password_hash !== owner.passwordHash) {
+    if (settings.password_hash === null) {
       database.exec('BEGIN IMMEDIATE')
       try {
         database
@@ -110,6 +110,89 @@ export async function ownerSessionRoutes(
     reply.code(204).send()
   })
 
+  app.put(
+    '/api/owner/password',
+    {
+      schema: {
+        body: {
+          type: 'object',
+          properties: {
+            currentPassword: { type: 'string', minLength: 1, maxLength: 128 },
+            newPassword: { type: 'string' },
+          },
+          required: ['currentPassword', 'newPassword'],
+          additionalProperties: false,
+        },
+      },
+    },
+    async (request, reply) => {
+      const passwords = request.body as {
+        currentPassword: string
+        newPassword: string
+      }
+      const newPasswordLength = Array.from(passwords.newPassword).length
+      if (newPasswordLength < 12 || newPasswordLength > 128) {
+        reply.code(422).send({
+          error: {
+            code: 'VALIDATION_ERROR',
+            message: 'Некорректный новый пароль',
+            fieldErrors: [
+              {
+                field: 'newPassword',
+                message: 'Пароль должен содержать от 12 до 128 символов',
+              },
+            ],
+          },
+        })
+        return
+      }
+
+      const settings = database
+        .prepare('SELECT password_hash FROM owner_settings WHERE id = 1')
+        .get() as { password_hash: string }
+      const passwordMatches =
+        settings.password_hash.startsWith('$argon2id$') &&
+        (await verify(settings.password_hash, passwords.currentPassword))
+      if (!passwordMatches) {
+        reply.code(403).send({
+          error: {
+            code: 'INVALID_CURRENT_PASSWORD',
+            message: 'Неверный текущий пароль',
+          },
+        })
+        return
+      }
+
+      const nextPasswordHash = await hash(passwords.newPassword, {
+        algorithm: Algorithm.Argon2id,
+      })
+      const sessionId = createSessionId()
+      const idHash = hashSessionId(sessionId)
+      const createdAt = now()
+
+      database.exec('BEGIN IMMEDIATE')
+      try {
+        database
+          .prepare(
+            'UPDATE owner_settings SET password_hash = ?, updated_at = ? WHERE id = 1',
+          )
+          .run(nextPasswordHash, createdAt)
+        database.prepare('DELETE FROM owner_sessions').run()
+        insertOwnerSession(database, idHash, createdAt)
+        database.exec('COMMIT')
+      } catch (error) {
+        database.exec('ROLLBACK')
+        throw error
+      }
+
+      reply.header(
+        'Set-Cookie',
+        sessionCookie(sessionId, context.secureCookies),
+      )
+      return { csrfToken: createCsrfToken(idHash, owner!.csrfSecret) }
+    },
+  )
+
   app.post(
     '/api/owner/session',
     {
@@ -140,9 +223,12 @@ export async function ownerSessionRoutes(
         return
       }
 
+      const settings = database
+        .prepare('SELECT password_hash FROM owner_settings WHERE id = 1')
+        .get() as { password_hash: string }
       const passwordMatches =
-        owner!.passwordHash.startsWith('$argon2id$') &&
-        (await verify(owner!.passwordHash, credentials.password))
+        settings.password_hash.startsWith('$argon2id$') &&
+        (await verify(settings.password_hash, credentials.password))
       if (credentials.login !== owner!.login || !passwordMatches) {
         recordFailure(keys)
         reply.code(401).send({
@@ -160,18 +246,7 @@ export async function ownerSessionRoutes(
       const createdAt = now()
       database.exec('BEGIN IMMEDIATE')
       try {
-        database
-          .prepare(
-            `INSERT INTO owner_sessions (
-              id_hash, created_at, absolute_expires_at, last_seen_at
-            ) VALUES (?, ?, ?, ?)`,
-          )
-          .run(
-            idHash,
-            createdAt,
-            createdAt + absoluteSessionLifetime,
-            createdAt,
-          )
+        insertOwnerSession(database, idHash, createdAt)
         database.exec('COMMIT')
       } catch (error) {
         database.exec('ROLLBACK')

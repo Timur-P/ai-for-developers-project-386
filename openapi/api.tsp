@@ -92,6 +92,61 @@ model MeetingTypeCollection {
   items: PublicMeetingType[];
 }
 
+enum MeetingTypeStatus {
+  active,
+  archived,
+}
+
+model OwnerMeetingType {
+  @format("uuid")
+  id: string;
+
+  @minLength(1)
+  @maxLength(100)
+  name: string;
+
+  @minLength(1)
+  @maxLength(2000)
+  description: string;
+
+  @minValue(5)
+  @maxValue(480)
+  durationMinutes: int32;
+
+  status: MeetingTypeStatus;
+  createdAt: utcDateTime;
+}
+
+model OwnerMeetingTypeCollection {
+  items: OwnerMeetingType[];
+}
+
+model CreateOwnerMeetingType {
+  @minLength(1)
+  @maxLength(100)
+  name: string;
+
+  @minLength(1)
+  @maxLength(2000)
+  description: string;
+
+  @minValue(5)
+  @maxValue(480)
+  durationMinutes: int32;
+}
+
+model CreatedOwnerMeetingTypeResponse {
+  @statusCode statusCode: 201;
+  @header("Cache-Control") cacheControl: "no-store";
+  @body body: OwnerMeetingType;
+}
+
+model OwnerMeetingTypeCollectionResponse {
+  @statusCode statusCode: 200;
+  @header("Cache-Control") cacheControl: "no-store";
+  @body body: OwnerMeetingTypeCollection;
+}
+
 model MeetingTypeCollectionResponse {
   @statusCode statusCode: 200;
   @header("Cache-Control") cacheControl: "no-store";
@@ -122,6 +177,12 @@ model InternalErrorResponse {
   @body body: ErrorResponse;
 }
 
+model ValidationErrorResponse {
+  @statusCode statusCode: 422;
+  @header("Cache-Control") cacheControl: "no-store";
+  @body body: ErrorResponse;
+}
+
 model OwnerCredentials {
   @minLength(1)
   @maxLength(254)
@@ -130,6 +191,21 @@ model OwnerCredentials {
   @minLength(1)
   @maxLength(128)
   password: string;
+}
+
+model OwnerPasswordChange {
+  @minLength(1)
+  @maxLength(128)
+  currentPassword: string;
+
+  @minLength(12)
+  @maxLength(128)
+  newPassword: string;
+}
+
+model OwnerPassword {
+  @pattern("^[a-f0-9]{64}$")
+  csrfToken: string;
 }
 
 model OwnerSession {
@@ -151,6 +227,13 @@ model OwnerLoginResponse {
   @header("Cache-Control") cacheControl: "no-store";
   @header("Set-Cookie") setCookie: string;
   @body body: OwnerSession;
+}
+
+model OwnerPasswordResponse {
+  @statusCode statusCode: 200;
+  @header("Cache-Control") cacheControl: "no-store";
+  @header("Set-Cookie") setCookie: string;
+  @body body: OwnerPassword;
 }
 
 model OwnerLogoutResponse {
@@ -175,12 +258,6 @@ model RateLimitedResponse {
   @statusCode statusCode: 429;
   @header("Cache-Control") cacheControl: "no-store";
   @header("Retry-After") retryAfter: int32;
-  @body body: ErrorResponse;
-}
-
-model ValidationErrorResponse {
-  @statusCode statusCode: 422;
-  @header("Cache-Control") cacheControl: "no-store";
   @body body: ErrorResponse;
 }
 
@@ -296,6 +373,22 @@ op deleteOwnerSession(
   | UnsupportedMediaTypeResponse
   | InternalErrorResponse;
 
+@put
+@route("/api/owner/password")
+op updateOwnerPassword(
+  @header("Origin") origin: string,
+  @header("X-CSRF-Token") csrfToken: string,
+  @body body: OwnerPasswordChange,
+):
+  | OwnerPasswordResponse
+  | BadRequestResponse
+  | UnauthorizedResponse
+  | ForbiddenResponse
+  | PayloadTooLargeResponse
+  | UnsupportedMediaTypeResponse
+  | ValidationErrorResponse
+  | InternalErrorResponse;
+
 @get
 @route("/health")
 op health(): HealthResponse | HealthErrorResponse;
@@ -307,4 +400,28 @@ op listMeetingTypes():
   | BadRequestResponse
   | PayloadTooLargeResponse
   | UnsupportedMediaTypeResponse
+  | InternalErrorResponse;
+
+@get
+@route("/api/owner/meeting-types")
+op listOwnerMeetingTypes(@query status?: MeetingTypeStatus):
+  | OwnerMeetingTypeCollectionResponse
+  | BadRequestResponse
+  | UnauthorizedResponse
+  | InternalErrorResponse;
+
+@post
+@route("/api/owner/meeting-types")
+op createOwnerMeetingType(
+  @header("Origin") origin: string,
+  @header("X-CSRF-Token") csrfToken: string,
+  @body body: CreateOwnerMeetingType,
+):
+  | CreatedOwnerMeetingTypeResponse
+  | BadRequestResponse
+  | UnauthorizedResponse
+  | ForbiddenResponse
+  | PayloadTooLargeResponse
+  | UnsupportedMediaTypeResponse
+  | ValidationErrorResponse
   | InternalErrorResponse;

@@ -12,6 +12,7 @@ import {
   getMeetingTypes,
   getOwnerAvailability,
   getOwnerSession,
+  changeOwnerPassword,
   loginOwner,
   logoutOwner,
   OwnerApiError,
@@ -23,6 +24,7 @@ vi.mock('./client', async (importOriginal) => ({
   getMeetingTypes: vi.fn(),
   getOwnerAvailability: vi.fn(),
   getOwnerSession: vi.fn(),
+  changeOwnerPassword: vi.fn(),
   loginOwner: vi.fn(),
   logoutOwner: vi.fn(),
 }))
@@ -30,6 +32,7 @@ vi.mock('./client', async (importOriginal) => ({
 const getMeetingTypesMock = vi.mocked(getMeetingTypes)
 const getOwnerAvailabilityMock = vi.mocked(getOwnerAvailability)
 const getOwnerSessionMock = vi.mocked(getOwnerSession)
+const changeOwnerPasswordMock = vi.mocked(changeOwnerPassword)
 const loginOwnerMock = vi.mocked(loginOwner)
 const logoutOwnerMock = vi.mocked(logoutOwner)
 const session: OwnerSession = {
@@ -145,6 +148,99 @@ describe('Защищённый раздел владельца', () => {
       screen.getByRole('heading', { name: 'Настройки доступности' }),
     ).toBeTruthy()
     expect(getMeetingTypesMock).not.toHaveBeenCalled()
+  })
+})
+
+describe('Смена пароля владельца', () => {
+  it('блокирует форму, очищает пароли после успеха и продолжает работу с новым CSRF', async () => {
+    window.history.replaceState({}, '', '/owner')
+    getOwnerSessionMock
+      .mockResolvedValueOnce(session)
+      .mockRejectedValue(new OwnerApiError(401, 'Требуется вход'))
+    let resolvePassword!: (value: { csrfToken: string }) => void
+    changeOwnerPasswordMock.mockImplementation(
+      () =>
+        new Promise<{ csrfToken: string }>((resolve) => {
+          resolvePassword = resolve
+        }),
+    )
+    logoutOwnerMock.mockResolvedValue()
+    render(<App />)
+
+    const currentPassword = (await screen.findByLabelText(
+      /^Текущий пароль/,
+    )) as HTMLInputElement
+    const newPassword = screen.getByLabelText(
+      /^Новый пароль/,
+    ) as HTMLInputElement
+    fireEvent.change(currentPassword, { target: { value: 'old password' } })
+    fireEvent.change(newPassword, { target: { value: 'new password 123' } })
+    const submit = screen.getByRole('button', {
+      name: 'Сменить пароль',
+    }) as HTMLButtonElement
+    fireEvent.click(submit)
+
+    expect(submit.disabled).toBe(true)
+    expect(currentPassword.disabled).toBe(true)
+    expect(newPassword.disabled).toBe(true)
+    expect(changeOwnerPasswordMock).toHaveBeenCalledWith(
+      'old password',
+      'new password 123',
+      session.csrfToken,
+    )
+
+    const nextCsrfToken = 'b'.repeat(64)
+    await act(async () => {
+      resolvePassword({ csrfToken: nextCsrfToken })
+    })
+
+    expect(
+      await screen.findByText('Пароль изменён. Другие сессии отозваны.'),
+    ).toBeTruthy()
+    expect(currentPassword.value).toBe('')
+    expect(newPassword.value).toBe('')
+    expect(submit.disabled).toBe(false)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Выйти' }))
+    await waitFor(() => {
+      expect(logoutOwnerMock).toHaveBeenCalledWith(nextCsrfToken)
+    })
+  })
+
+  it('сохраняет безопасное состояние формы при ошибке текущего пароля', async () => {
+    window.history.replaceState({}, '', '/owner')
+    getOwnerSessionMock.mockResolvedValue(session)
+    changeOwnerPasswordMock.mockRejectedValue(
+      new OwnerApiError(403, 'Неверный текущий пароль'),
+    )
+    render(<App />)
+
+    const currentPassword = (await screen.findByLabelText(
+      /^Текущий пароль/,
+    )) as HTMLInputElement
+    const newPassword = screen.getByLabelText(
+      /^Новый пароль/,
+    ) as HTMLInputElement
+    fireEvent.change(currentPassword, { target: { value: 'wrong password' } })
+    fireEvent.change(newPassword, { target: { value: 'new password 123' } })
+    const submit = screen.getByRole('button', {
+      name: 'Сменить пароль',
+    }) as HTMLButtonElement
+    fireEvent.click(submit)
+
+    expect(await screen.findByRole('alert')).toHaveProperty(
+      'textContent',
+      'Неверный текущий пароль',
+    )
+    expect(currentPassword.value).toBe('wrong password')
+    expect(newPassword.value).toBe('new password 123')
+    expect(currentPassword.disabled).toBe(false)
+    expect(newPassword.disabled).toBe(false)
+    expect(submit.disabled).toBe(false)
+    expect(
+      screen.getByRole('heading', { name: 'Защищённый раздел владельца' }),
+    ).toBeTruthy()
+    expect(logoutOwnerMock).not.toHaveBeenCalled()
   })
 })
 

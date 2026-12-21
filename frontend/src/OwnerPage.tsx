@@ -7,6 +7,9 @@ import {
   OwnerApiError,
   type OwnerSession,
 } from './client'
+import OwnerMeetingTypesPage from './OwnerMeetingTypesPage'
+import OwnerMeetingTypeForm from './OwnerMeetingTypeForm'
+import OwnerPasswordForm from './OwnerPasswordForm'
 import { navigate } from './navigation'
 
 export default function OwnerPage() {
@@ -64,6 +67,12 @@ export default function OwnerPage() {
       />
     )
   }
+  if (window.location.pathname === '/owner/meeting-types') {
+    return <OwnerMeetingTypesPage />
+  }
+  if (window.location.pathname === '/owner/meeting-types/new') {
+    return <OwnerMeetingTypeForm csrfToken={session.csrfToken} />
+  }
 
   return (
     <Container component="main" maxWidth="md" sx={{ py: 6 }}>
@@ -79,6 +88,18 @@ export default function OwnerPage() {
         Настроить доступность
       </Button>
       {actionError && <Typography role="alert">{actionError}</Typography>}
+      <OwnerPasswordForm
+        csrfToken={session.csrfToken}
+        onSuccess={(csrfToken) => {
+          setSession((current) =>
+            current ? { ...current, csrfToken } : current,
+          )
+        }}
+        onUnauthenticated={() => {
+          setSession(undefined)
+          navigate('/login', true)
+        }}
+      />
       <Button
         variant="outlined"
         disabled={loggingOut}
