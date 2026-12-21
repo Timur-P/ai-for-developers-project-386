@@ -7,6 +7,5 @@ data/
 tsp-output/
 *.log
 .env
-frontend/src/client/api.d.ts
 frontend/dist/
 backend/dist/
