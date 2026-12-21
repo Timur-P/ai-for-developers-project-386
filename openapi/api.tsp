@@ -132,6 +132,21 @@ model OwnerCredentials {
   password: string;
 }
 
+model OwnerPasswordChange {
+  @minLength(1)
+  @maxLength(128)
+  currentPassword: string;
+
+  @minLength(12)
+  @maxLength(128)
+  newPassword: string;
+}
+
+model OwnerPassword {
+  @pattern("^[a-f0-9]{64}$")
+  csrfToken: string;
+}
+
 model OwnerSession {
   @minLength(1)
   login: string;
@@ -153,6 +168,13 @@ model OwnerLoginResponse {
   @body body: OwnerSession;
 }
 
+model OwnerPasswordResponse {
+  @statusCode statusCode: 200;
+  @header("Cache-Control") cacheControl: "no-store";
+  @header("Set-Cookie") setCookie: string;
+  @body body: OwnerPassword;
+}
+
 model OwnerLogoutResponse {
   @statusCode statusCode: 204;
   @header("Cache-Control") cacheControl: "no-store";
@@ -167,6 +189,12 @@ model UnauthorizedResponse {
 
 model ForbiddenResponse {
   @statusCode statusCode: 403;
+  @header("Cache-Control") cacheControl: "no-store";
+  @body body: ErrorResponse;
+}
+
+model ValidationErrorResponse {
+  @statusCode statusCode: 422;
   @header("Cache-Control") cacheControl: "no-store";
   @body body: ErrorResponse;
 }
@@ -213,6 +241,22 @@ op deleteOwnerSession(
   | ForbiddenResponse
   | PayloadTooLargeResponse
   | UnsupportedMediaTypeResponse
+  | InternalErrorResponse;
+
+@put
+@route("/api/owner/password")
+op updateOwnerPassword(
+  @header("Origin") origin: string,
+  @header("X-CSRF-Token") csrfToken: string,
+  @body body: OwnerPasswordChange,
+):
+  | OwnerPasswordResponse
+  | BadRequestResponse
+  | UnauthorizedResponse
+  | ForbiddenResponse
+  | PayloadTooLargeResponse
+  | UnsupportedMediaTypeResponse
+  | ValidationErrorResponse
   | InternalErrorResponse;
 
 @get
