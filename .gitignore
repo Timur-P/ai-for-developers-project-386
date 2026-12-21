@@ -3,6 +3,7 @@ dist/
 *.tsbuildinfo
 .vite/
 coverage/
+data/
 tsp-output/
 *.log
 .env

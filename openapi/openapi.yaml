@@ -4,6 +4,17 @@ info:
   version: 0.0.0
 tags: []
 paths:
+  /api/meeting-types:
+    get:
+      operationId: listMeetingTypes
+      parameters: []
+      responses:
+        '200':
+          description: The request has succeeded.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MeetingTypeCollection'
   /health:
     get:
       operationId: health
@@ -24,7 +35,50 @@ components:
       properties:
         status:
           type: string
+    MeetingTypeCollection:
+      type: object
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/PublicMeetingType'
+    PublicMeetingType:
+      type: object
+      required:
+        - id
+        - name
+        - description
+        - durationMinutes
+        - createdAt
+        - hasAvailableSlots
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+        description:
+          type: string
+          minLength: 1
+          maxLength: 2000
+        durationMinutes:
+          type: integer
+          format: int32
+          minimum: 5
+          maximum: 480
+        createdAt:
+          type: string
+          format: date-time
+        hasAvailableSlots:
+          type: boolean
 servers:
+  - url: /
+    description: Same-origin production
+    variables: {}
   - url: http://localhost:3000
     description: Local development
     variables: {}

@@ -11,7 +11,7 @@ import type { MeetingType } from './meetingTypes'
 
 interface HomePageProps {
   meetingTypes: MeetingType[]
-  onSelectMeetingType: (id: number) => void
+  onSelectMeetingType: (id: string) => void
 }
 
 export default function HomePage({
@@ -32,7 +32,7 @@ export default function HomePage({
       </Typography>
       {meetingTypes.length === 0 ? (
         <Typography sx={{ mt: 4 }}>
-          Владелец пока не добавил типы встреч
+          Сейчас нет доступных типов встреч
         </Typography>
       ) : (
         <Stack component="section" spacing={2} sx={{ mt: 4 }}>
