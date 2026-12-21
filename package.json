@@ -20,6 +20,7 @@
     "build": "npm run openapi:generate && npm run build -w frontend && npm run build:server",
     "test": "npm run test -w frontend && npm run test -w backend",
     "test:e2e": "npm run build && playwright test",
+    "test:docker": "bash scripts/docker-smoke.sh",
     "test:race": "npm run test:race -w backend",
     "test:watch": "vitest",
     "check": "npm run lint && npm run typecheck && npm run test"
