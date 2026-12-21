@@ -207,7 +207,7 @@ describe('GET /api/owner/bookings', () => {
     ])
   })
 
-  it('возвращает первые 20 и непрозрачный nextCursor для совместимой следующей страницы', async () => {
+  it('возвращает стабильные порции по 20 и отклоняет повреждённый или несовместимый курсор', async () => {
     const firstStart = Date.parse('2027-01-16T00:00:00.000Z')
     for (let index = 0; index < 21; index += 1) {
       const startAt = new Date(firstStart + index * 30 * 60_000).toISOString()
@@ -234,14 +234,54 @@ describe('GET /api/owner/bookings', () => {
     expect(firstPage.json().items[19].guest.name).toBe('Гость 20')
     expect(firstPage.json().nextCursor).toEqual(expect.any(String))
 
+    insertBooking({
+      id: '00000000-0000-4000-8000-000000000022',
+      startAt: '2027-01-16T09:45:00.000Z',
+      endAt: '2027-01-16T10:15:00.000Z',
+      name: 'Добавленный между порциями',
+    })
+
     const secondPage = await app.inject({
       method: 'GET',
       url: `/api/owner/bookings?view=upcoming&cursor=${encodeURIComponent(firstPage.json().nextCursor)}`,
       headers: { cookie },
     })
     expect(secondPage.statusCode).toBe(200)
-    expect(secondPage.json().items).toHaveLength(1)
-    expect(secondPage.json().items[0].guest.name).toBe('Гость 21')
+    expect(secondPage.json().items).toHaveLength(2)
+    expect(
+      secondPage
+        .json()
+        .items.map((item: { guest: { name: string } }) => item.guest.name),
+    ).toEqual(['Добавленный между порциями', 'Гость 21'])
     expect(secondPage.json().nextCursor).toBeNull()
+    const selectedIds = [
+      ...firstPage.json().items,
+      ...secondPage.json().items,
+    ].map((item: { id: string }) => item.id)
+    expect(new Set(selectedIds).size).toBe(22)
+
+    const incompatible = await app.inject({
+      method: 'GET',
+      url: `/api/owner/bookings?view=past&cursor=${encodeURIComponent(firstPage.json().nextCursor)}`,
+      headers: { cookie },
+    })
+    expect(incompatible.statusCode).toBe(422)
+    expect(incompatible.json().error.code).toBe('INVALID_CURSOR')
+
+    const corrupted = await app.inject({
+      method: 'GET',
+      url: `/api/owner/bookings?view=upcoming&cursor=${encodeURIComponent(`${firstPage.json().nextCursor}!`)}`,
+      headers: { cookie },
+    })
+    expect(corrupted.statusCode).toBe(422)
+    expect(corrupted.json().error.code).toBe('INVALID_CURSOR')
+
+    const invalidView = await app.inject({
+      method: 'GET',
+      url: '/api/owner/bookings?view=invalid',
+      headers: { cookie },
+    })
+    expect(invalidView.statusCode).toBe(400)
+    expect(invalidView.json().error.code).toBe('INVALID_REQUEST')
   })
 })

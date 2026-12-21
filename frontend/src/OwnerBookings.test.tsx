@@ -1,5 +1,6 @@
 import {
   cleanup,
+  act,
   fireEvent,
   render,
   screen,
@@ -122,6 +123,193 @@ describe('Встречи владельца', () => {
 
     expect(await screen.findByText('Название при записи')).toBeTruthy()
     expect(getOwnerBookingsMock).toHaveBeenCalledTimes(2)
+  })
+
+  it('догружает следующую страницу по курсору и сохраняет прежние карточки', async () => {
+    const nextBooking = {
+      ...booking,
+      id: '00000000-0000-4000-8000-000000000102',
+      guest: { ...booking.guest, name: 'Гость следующей страницы' },
+    }
+    getOwnerBookingsMock
+      .mockResolvedValueOnce({ items: [booking], nextCursor: 'cursor-1' })
+      .mockResolvedValueOnce({ items: [nextBooking], nextCursor: null })
+    render(<OwnerBookingsPage />)
+
+    expect(await screen.findByText('Ада Лавлейс')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Показать ещё' }))
+
+    expect(await screen.findByText('Гость следующей страницы')).toBeTruthy()
+    expect(screen.getByText('Ада Лавлейс')).toBeTruthy()
+    expect(getOwnerBookingsMock).toHaveBeenLastCalledWith(
+      'upcoming',
+      'cursor-1',
+    )
+    expect(screen.queryByRole('button', { name: 'Показать ещё' })).toBeNull()
+  })
+
+  it('сохраняет карточки при ошибке догрузки и повторяет тот же курсор', async () => {
+    getOwnerBookingsMock
+      .mockResolvedValueOnce({ items: [booking], nextCursor: 'cursor-1' })
+      .mockRejectedValueOnce(new Error('network'))
+      .mockResolvedValueOnce({ items: [], nextCursor: null })
+    render(<OwnerBookingsPage />)
+
+    expect(await screen.findByText('Ада Лавлейс')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Показать ещё' }))
+    expect(screen.getByRole('button', { name: 'Показать ещё' })).toHaveProperty(
+      'disabled',
+      true,
+    )
+
+    expect(await screen.findByText('Не удалось загрузить встречи')).toBeTruthy()
+    expect(screen.getByText('Ада Лавлейс')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Повторить' }))
+
+    await waitFor(() =>
+      expect(getOwnerBookingsMock).toHaveBeenLastCalledWith(
+        'upcoming',
+        'cursor-1',
+      ),
+    )
+    expect(screen.getByText('Ада Лавлейс')).toBeTruthy()
+  })
+
+  it('обновляет активную выборку с первой страницы, сохраняя карточки до ответа', async () => {
+    const refreshedBooking = {
+      ...booking,
+      guest: { ...booking.guest, name: 'Обновлённый гость' },
+    }
+    getOwnerBookingsMock
+      .mockResolvedValueOnce({ items: [booking], nextCursor: 'old-cursor' })
+      .mockResolvedValueOnce({ items: [refreshedBooking], nextCursor: null })
+    render(<OwnerBookingsPage />)
+
+    expect(await screen.findByText('Ада Лавлейс')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Обновить' }))
+
+    expect(screen.getByText('Ада Лавлейс')).toBeTruthy()
+    expect(await screen.findByText('Обновлённый гость')).toBeTruthy()
+    expect(screen.queryByText('Ада Лавлейс')).toBeNull()
+    expect(getOwnerBookingsMock).toHaveBeenLastCalledWith('upcoming')
+  })
+
+  it('сохраняет список при ошибке обновления и повторяет первую страницу', async () => {
+    getOwnerBookingsMock
+      .mockResolvedValueOnce({ items: [booking], nextCursor: 'old-cursor' })
+      .mockRejectedValueOnce(new Error('network'))
+      .mockResolvedValueOnce({ items: [booking], nextCursor: null })
+    render(<OwnerBookingsPage />)
+
+    expect(await screen.findByText('Ада Лавлейс')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Обновить' }))
+
+    expect(await screen.findByText('Не удалось загрузить встречи')).toBeTruthy()
+    expect(screen.getByText('Ада Лавлейс')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Повторить' }))
+
+    await waitFor(() =>
+      expect(getOwnerBookingsMock).toHaveBeenLastCalledWith('upcoming'),
+    )
+    expect(screen.getByText('Ада Лавлейс')).toBeTruthy()
+    expect(screen.queryByText('Не удалось загрузить встречи')).toBeNull()
+  })
+
+  it('перезагружает активную выборку при активации вкладки браузера', async () => {
+    render(<OwnerBookingsPage />)
+
+    expect(await screen.findByText('Ада Лавлейс')).toBeTruthy()
+    expect(getOwnerBookingsMock).toHaveBeenCalledTimes(1)
+    act(() => {
+      document.dispatchEvent(new Event('visibilitychange'))
+    })
+
+    await waitFor(() => expect(getOwnerBookingsMock).toHaveBeenCalledTimes(2))
+    expect(getOwnerBookingsMock).toHaveBeenLastCalledWith('upcoming')
+  })
+
+  it('не смешивает ответы и курсоры независимых вкладок', async () => {
+    const pastBooking = {
+      ...booking,
+      id: '00000000-0000-4000-8000-000000000103',
+      guest: { ...booking.guest, name: 'Прошедший гость' },
+    }
+    const nextUpcomingBooking = {
+      ...booking,
+      id: '00000000-0000-4000-8000-000000000102',
+      guest: { ...booking.guest, name: 'Следующий предстоящий гость' },
+    }
+    let resolveNext!: (value: {
+      items: OwnerBooking[]
+      nextCursor: string | null
+    }) => void
+    getOwnerBookingsMock.mockImplementation((view, cursor) => {
+      if (view === 'upcoming' && !cursor) {
+        return Promise.resolve({ items: [booking], nextCursor: 'upcoming-1' })
+      }
+      if (view === 'upcoming') {
+        return new Promise((resolve) => {
+          resolveNext = resolve
+        })
+      }
+      return Promise.resolve({ items: [pastBooking], nextCursor: 'past-1' })
+    })
+    render(<OwnerBookingsPage />)
+
+    expect(await screen.findByText('Ада Лавлейс')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Показать ещё' }))
+    fireEvent.click(screen.getByRole('tab', { name: 'Прошедшие' }))
+    expect(await screen.findByText('Прошедший гость')).toBeTruthy()
+
+    await act(async () => {
+      resolveNext({ items: [nextUpcomingBooking], nextCursor: null })
+      await Promise.resolve()
+    })
+
+    expect(screen.getByText('Прошедший гость')).toBeTruthy()
+    expect(screen.queryByText('Следующий предстоящий гость')).toBeNull()
+    expect(getOwnerBookingsMock).toHaveBeenCalledWith('past')
+    expect(getOwnerBookingsMock).not.toHaveBeenCalledWith('past', 'upcoming-1')
+  })
+
+  it('игнорирует завершившуюся догрузку после ручного обновления', async () => {
+    const refreshedBooking = {
+      ...booking,
+      id: '00000000-0000-4000-8000-000000000104',
+      guest: { ...booking.guest, name: 'Гость обновлённой страницы' },
+    }
+    const staleBooking = {
+      ...booking,
+      id: '00000000-0000-4000-8000-000000000102',
+      guest: { ...booking.guest, name: 'Устаревший следующий гость' },
+    }
+    let resolveNext!: (value: {
+      items: OwnerBooking[]
+      nextCursor: string | null
+    }) => void
+    getOwnerBookingsMock
+      .mockResolvedValueOnce({ items: [booking], nextCursor: 'cursor-1' })
+      .mockReturnValueOnce(
+        new Promise((resolve) => {
+          resolveNext = resolve
+        }),
+      )
+      .mockResolvedValueOnce({ items: [refreshedBooking], nextCursor: null })
+    render(<OwnerBookingsPage />)
+
+    expect(await screen.findByText('Ада Лавлейс')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Показать ещё' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Обновить' }))
+    expect(await screen.findByText('Гость обновлённой страницы')).toBeTruthy()
+
+    await act(async () => {
+      resolveNext({ items: [staleBooking], nextCursor: null })
+      await Promise.resolve()
+    })
+
+    expect(screen.getByText('Гость обновлённой страницы')).toBeTruthy()
+    expect(screen.queryByText('Устаревший следующий гость')).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Показать ещё' })).toBeNull()
   })
 
   it('сообщает владельцу об истёкшей сессии без показа данных гостя', async () => {
