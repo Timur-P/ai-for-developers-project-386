@@ -20,6 +20,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/owner/meeting-types": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listOwnerMeetingTypes"];
+        put?: never;
+        post: operations["createOwnerMeetingType"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/owner/password": {
         parameters: {
             query?: never;
@@ -72,6 +88,12 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        CreateOwnerMeetingType: {
+            name: string;
+            description: string;
+            /** Format: int32 */
+            durationMinutes: number;
+        };
         /** @enum {string} */
         ErrorCode: "MALFORMED_JSON" | "INVALID_REQUEST" | "INVALID_CREDENTIALS" | "UNAUTHENTICATED" | "CSRF_INVALID" | "INVALID_CURRENT_PASSWORD" | "MEETING_TYPE_NOT_FOUND" | "CONFIRMATION_NOT_FOUND" | "NOT_FOUND" | "MEETING_TYPE_UNAVAILABLE" | "MEETING_TYPE_CHANGED" | "SLOT_CONFLICT" | "SLOT_UNAVAILABLE" | "IDEMPOTENCY_KEY_CONFLICT" | "MEETING_TYPE_HAS_BOOKINGS" | "VALIDATION_ERROR" | "SLOT_INVALID" | "INVALID_CURSOR" | "PAYLOAD_TOO_LARGE" | "UNSUPPORTED_MEDIA_TYPE" | "RATE_LIMITED" | "INTERNAL_ERROR" | "TEMPORARY_UNAVAILABLE";
         ErrorDetails: {
@@ -92,9 +114,25 @@ export interface components {
         MeetingTypeCollection: {
             items: components["schemas"]["PublicMeetingType"][];
         };
+        /** @enum {string} */
+        MeetingTypeStatus: "active" | "archived";
         OwnerCredentials: {
             login: string;
             password: string;
+        };
+        OwnerMeetingType: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            description: string;
+            /** Format: int32 */
+            durationMinutes: number;
+            status: components["schemas"]["MeetingTypeStatus"];
+            /** Format: date-time */
+            createdAt: string;
+        };
+        OwnerMeetingTypeCollection: {
+            items: components["schemas"]["OwnerMeetingType"][];
         };
         OwnerPassword: {
             csrfToken: string;
@@ -168,6 +206,157 @@ export interface operations {
             };
             /** @description Client error */
             415: {
+                headers: {
+                    "Cache-Control": "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Server error */
+            500: {
+                headers: {
+                    "Cache-Control": "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    listOwnerMeetingTypes: {
+        parameters: {
+            query?: {
+                status?: components["schemas"]["MeetingTypeStatus"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The request has succeeded. */
+            200: {
+                headers: {
+                    "Cache-Control": "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OwnerMeetingTypeCollection"];
+                };
+            };
+            /** @description The server could not understand the request due to invalid syntax. */
+            400: {
+                headers: {
+                    "Cache-Control": "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Access is unauthorized. */
+            401: {
+                headers: {
+                    "Cache-Control": "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Server error */
+            500: {
+                headers: {
+                    "Cache-Control": "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    createOwnerMeetingType: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateOwnerMeetingType"];
+            };
+        };
+        responses: {
+            /** @description The request has succeeded and a new resource has been created as a result. */
+            201: {
+                headers: {
+                    "Cache-Control": "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OwnerMeetingType"];
+                };
+            };
+            /** @description The server could not understand the request due to invalid syntax. */
+            400: {
+                headers: {
+                    "Cache-Control": "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Access is unauthorized. */
+            401: {
+                headers: {
+                    "Cache-Control": "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Access is forbidden. */
+            403: {
+                headers: {
+                    "Cache-Control": "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Client error */
+            413: {
+                headers: {
+                    "Cache-Control": "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Client error */
+            415: {
+                headers: {
+                    "Cache-Control": "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Client error */
+            422: {
                 headers: {
                     "Cache-Control": "no-store";
                     [name: string]: unknown;
