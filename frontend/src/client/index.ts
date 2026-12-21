@@ -72,6 +72,21 @@ export async function getMeetingTypeSlots(
 export type OwnerSession = components['schemas']['OwnerSession']
 export type Availability = components['schemas']['Availability']
 export type AvailabilityInput = components['schemas']['AvailabilityInput']
+export type OwnerBooking = components['schemas']['OwnerBooking']
+export type OwnerBookingCollection =
+  components['schemas']['OwnerBookingCollection']
+export type OwnerBookingView = 'upcoming' | 'past'
+
+export async function getOwnerBookings(
+  view: OwnerBookingView,
+  cursor?: string,
+): Promise<OwnerBookingCollection> {
+  const { data, error, response } = await client.GET('/api/owner/bookings', {
+    params: { query: { view, ...(cursor ? { cursor } : {}) } },
+  })
+  if (error || !data) throw apiError(response.status, error)
+  return data
+}
 
 export async function getOwnerAvailability(): Promise<Availability> {
   const { data, error, response } = await client.GET('/api/owner/availability')
@@ -172,6 +187,22 @@ export async function restoreOwnerMeetingType(
   )
   if (error || !data) throw apiError(response.status, error)
   return data
+}
+
+export async function deleteOwnerMeetingType(
+  id: string,
+  csrfToken: string,
+): Promise<void> {
+  const { error, response } = await client.DELETE(
+    '/api/owner/meeting-types/{id}',
+    {
+      params: {
+        path: { id },
+        header: { Origin: window.location.origin, 'X-CSRF-Token': csrfToken },
+      },
+    },
+  )
+  if (error) throw apiError(response.status, error)
 }
 
 export async function createOwnerMeetingType(
