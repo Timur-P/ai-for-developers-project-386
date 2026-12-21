@@ -17,7 +17,11 @@ import { navigate } from './navigation'
 type MeetingTypeStatus = 'active' | 'archived'
 
 export default function OwnerMeetingTypesPage() {
-  const [status, setStatus] = useState<MeetingTypeStatus>('active')
+  const [status, setStatus] = useState<MeetingTypeStatus>(() =>
+    new URLSearchParams(window.location.search).get('status') === 'archived'
+      ? 'archived'
+      : 'active',
+  )
   const [items, setItems] = useState<OwnerMeetingType[]>()
   const [loadError, setLoadError] = useState(false)
   const [loadAttempt, setLoadAttempt] = useState(0)
@@ -105,6 +109,17 @@ export default function OwnerMeetingTypesPage() {
                 <Typography variant="body2">
                   {meetingType.durationMinutes} минут
                 </Typography>
+                {meetingType.status === 'active' && (
+                  <Button
+                    variant="outlined"
+                    onClick={() =>
+                      navigate(`/owner/meeting-types/${meetingType.id}/edit`)
+                    }
+                    sx={{ mt: 2 }}
+                  >
+                    Редактировать
+                  </Button>
+                )}
               </CardContent>
             </Card>
           ))}

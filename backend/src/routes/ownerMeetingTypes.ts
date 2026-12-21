@@ -27,6 +27,43 @@ function toOwnerMeetingType(row: MeetingTypeRow) {
   }
 }
 
+interface MeetingTypeValues {
+  name: string
+  description: string
+  durationMinutes: number
+}
+
+function validateMeetingTypeValues({
+  name,
+  description,
+  durationMinutes,
+}: MeetingTypeValues) {
+  const fieldErrors: { field: string; message: string }[] = []
+  if ([...name].length < 1 || [...name].length > 100) {
+    fieldErrors.push({
+      field: 'name',
+      message: 'Введите название длиной от 1 до 100 символов',
+    })
+  }
+  if ([...description].length < 1 || [...description].length > 2000) {
+    fieldErrors.push({
+      field: 'description',
+      message: 'Введите описание длиной от 1 до 2000 символов',
+    })
+  }
+  if (
+    !Number.isInteger(durationMinutes) ||
+    durationMinutes < 5 ||
+    durationMinutes > 480
+  ) {
+    fieldErrors.push({
+      field: 'durationMinutes',
+      message: 'Введите целую длительность от 5 до 480 минут',
+    })
+  }
+  return fieldErrors
+}
+
 export async function ownerMeetingTypeRoutes(
   app: FastifyInstance,
   { database, now }: OwnerMeetingTypeContext,
@@ -60,6 +97,122 @@ export async function ownerMeetingTypeRoutes(
     },
   )
 
+  app.get(
+    '/api/owner/meeting-types/:id',
+    {
+      schema: {
+        querystring: {
+          type: 'object',
+          properties: {},
+          additionalProperties: false,
+        },
+      },
+    },
+    async (request, reply) => {
+      const { id } = request.params as { id: string }
+      const row = database
+        .prepare(
+          `SELECT id, name, description, duration_minutes, status, created_at
+           FROM meeting_types WHERE id = ?`,
+        )
+        .get(id) as MeetingTypeRow | undefined
+      if (!row) {
+        reply.code(404).send({
+          error: {
+            code: 'MEETING_TYPE_NOT_FOUND',
+            message: 'Тип встречи не найден',
+          },
+        })
+        return
+      }
+      return toOwnerMeetingType(row)
+    },
+  )
+
+  app.patch(
+    '/api/owner/meeting-types/:id',
+    {
+      schema: {
+        querystring: {
+          type: 'object',
+          properties: {},
+          additionalProperties: false,
+        },
+        body: {
+          type: 'object',
+          properties: {
+            name: { type: 'string' },
+            description: { type: 'string' },
+            durationMinutes: { type: 'number' },
+          },
+          minProperties: 1,
+          additionalProperties: false,
+        },
+      },
+    },
+    async (request, reply) => {
+      const { id } = request.params as { id: string }
+      const input = request.body as {
+        name?: string
+        description?: string
+        durationMinutes?: number
+      }
+      const row = database
+        .prepare(
+          `SELECT id, name, description, duration_minutes, status, created_at
+           FROM meeting_types WHERE id = ?`,
+        )
+        .get(id) as MeetingTypeRow | undefined
+      if (!row) {
+        reply.code(404).send({
+          error: {
+            code: 'MEETING_TYPE_NOT_FOUND',
+            message: 'Тип встречи не найден',
+          },
+        })
+        return
+      }
+      if (row.status === 'archived') {
+        reply.code(409).send({
+          error: {
+            code: 'MEETING_TYPE_UNAVAILABLE',
+            message: 'Архивный тип встречи нельзя редактировать',
+          },
+        })
+        return
+      }
+      const updated = {
+        ...row,
+        name: input.name?.trim() ?? row.name,
+        description: input.description?.trim() ?? row.description,
+        duration_minutes: input.durationMinutes ?? row.duration_minutes,
+      }
+      const fieldErrors = validateMeetingTypeValues({
+        name: updated.name,
+        description: updated.description,
+        durationMinutes: updated.duration_minutes,
+      })
+      if (fieldErrors.length > 0) {
+        reply.code(422).send({
+          error: {
+            code: 'VALIDATION_ERROR',
+            message: 'Проверьте поля формы',
+            fieldErrors,
+          },
+        })
+        return
+      }
+      database
+        .prepare(
+          `UPDATE meeting_types
+           SET name = ?, description = ?, duration_minutes = ?
+           WHERE id = ?`,
+        )
+        .run(updated.name, updated.description, updated.duration_minutes, id)
+      return toOwnerMeetingType(updated)
+    },
+  )
+
   app.post(
     '/api/owner/meeting-types',
     {
@@ -84,29 +237,11 @@ export async function ownerMeetingTypeRoutes(
       }
       const name = input.name.trim()
       const description = input.description.trim()
-      const fieldErrors: { field: string; message: string }[] = []
-      if ([...name].length < 1 || [...name].length > 100) {
-        fieldErrors.push({
-          field: 'name',
-          message: 'Введите название длиной от 1 до 100 символов',
-        })
-      }
-      if ([...description].length < 1 || [...description].length > 2000) {
-        fieldErrors.push({
-          field: 'description',
-          message: 'Введите описание длиной от 1 до 2000 символов',
-        })
-      }
-      if (
-        !Number.isInteger(input.durationMinutes) ||
-        input.durationMinutes < 5 ||
-        input.durationMinutes > 480
-      ) {
-        fieldErrors.push({
-          field: 'durationMinutes',
-          message: 'Введите целую длительность от 5 до 480 минут',
-        })
-      }
+      const fieldErrors = validateMeetingTypeValues({
+        name,
+        description,
+        durationMinutes: input.durationMinutes,
+      })
       if (fieldErrors.length > 0) {
         reply.code(422).send({
           error: {
