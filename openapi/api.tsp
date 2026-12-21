@@ -279,6 +279,12 @@ model ReplayedBookingResponse {
   @body body: BookingConfirmation;
 }
 
+model PublicBookingResponse {
+  @statusCode statusCode: 200;
+  @header("Cache-Control") cacheControl: "no-store";
+  @body body: PublicBooking;
+}
+
 model BadRequestResponse {
   @statusCode statusCode: 400;
   @header("Cache-Control") cacheControl: "no-store";
@@ -586,6 +592,14 @@ op createBooking(
   | RateLimitedResponse
   | InternalErrorResponse
   | TemporaryUnavailableResponse;
+
+@get
+@route("/api/confirmations/{token}")
+op getConfirmation(@path token: string):
+  | PublicBookingResponse
+  | BadRequestResponse
+  | NotFoundResponse
+  | InternalErrorResponse;
 
 @get
 @route("/api/owner/meeting-types")

@@ -8,14 +8,22 @@ import {
 } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import App from './App'
-import { getMeetingType, getMeetingTypes, getMeetingTypeSlots } from './client'
+import {
+  getConfirmation,
+  getMeetingType,
+  getMeetingTypes,
+  getMeetingTypeSlots,
+} from './client'
 import type { MeetingType } from './meetingTypes'
 
 vi.mock('./client', () => ({
+  getConfirmation: vi.fn(),
   getMeetingType: vi.fn(),
   getMeetingTypes: vi.fn(),
   getMeetingTypeSlots: vi.fn(),
 }))
+
+const getConfirmationMock = vi.mocked(getConfirmation)
 
 const getMeetingTypeMock = vi.mocked(getMeetingType)
 const getMeetingTypeSlotsMock = vi.mocked(getMeetingTypeSlots)
@@ -34,6 +42,16 @@ const catalog: MeetingType[] = [
 ]
 
 beforeEach(() => {
+  getConfirmationMock.mockResolvedValue({
+    meetingType: {
+      name: 'Знакомство',
+      description: 'Обсудим вашу задачу и ответим на вопросы.',
+      durationMinutes: 30,
+    },
+    startAt: '2027-01-01T09:00:00.000Z',
+    endAt: '2027-01-01T09:30:00.000Z',
+    status: 'confirmed',
+  })
   getMeetingTypesMock.mockResolvedValue(catalog)
   getMeetingTypeMock.mockResolvedValue(catalog[0])
   getMeetingTypeSlotsMock.mockResolvedValue({
@@ -48,6 +66,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup()
+  getConfirmationMock.mockReset()
   getMeetingTypesMock.mockReset()
   getMeetingTypeMock.mockReset()
   getMeetingTypeSlotsMock.mockReset()
@@ -160,5 +179,22 @@ describe('Переход к записи', () => {
       ).toBeTruthy()
     })
     expect(window.location.pathname).toBe('/')
+  })
+})
+
+describe('Прямая ссылка подтверждения', () => {
+  it('загружает запись после открытия страницы без обращения к каталогу', async () => {
+    const token = 'A1b2C3d4E5f6G7h8I9j0K1l2M3n4O5p6Q7r8S9t0U1v'
+    window.history.replaceState({}, '', `/confirmation/${token}`)
+    getMeetingTypesMock.mockResolvedValue([])
+    render(<App />)
+
+    expect(
+      await screen.findByRole('heading', { name: 'Запись подтверждена' }),
+    ).toBeTruthy()
+    expect(screen.getByText('Начало: 12:00')).toBeTruthy()
+    expect(screen.getByText('Окончание: 12:30')).toBeTruthy()
+    expect(getConfirmationMock).toHaveBeenCalledWith(token)
+    expect(getMeetingTypesMock).not.toHaveBeenCalled()
   })
 })
