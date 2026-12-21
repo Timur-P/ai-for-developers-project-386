@@ -1,6 +1,10 @@
 import type { FastifyInstance } from 'fastify'
 import type { DatabaseSync } from 'node:sqlite'
-import { BookingError, createBookingWithRetry } from '../bookings.js'
+import {
+  BookingError,
+  createBookingWithRetry,
+  getConfirmation,
+} from '../bookings.js'
 import type { CreateBookingRequest } from '../bookingRequest.js'
 
 interface BookingRoutesContext {
@@ -110,4 +114,19 @@ export async function bookingRoutes(
       }
     },
   )
+
+  app.get('/api/confirmations/:token', async (request, reply) => {
+    const { token } = request.params as { token: string }
+    const booking = getConfirmation(database, token)
+    if (!booking) {
+      reply.code(404)
+      return {
+        error: {
+          code: 'CONFIRMATION_NOT_FOUND',
+          message: 'Подтверждение записи не найдено',
+        },
+      }
+    }
+    return booking
+  })
 }

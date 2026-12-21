@@ -241,6 +241,39 @@ export function createBooking(
   }
 }
 
+export function getConfirmation(database: DatabaseSync, token: string) {
+  const tokenHash = createHash('sha256').update(token).digest('hex')
+  const booking = database
+    .prepare(
+      `SELECT b.meeting_type_name, b.meeting_type_description,
+              b.duration_minutes, b.starts_at, b.ends_at
+       FROM confirmation_tokens t
+       JOIN bookings b ON b.id = t.booking_id
+       WHERE t.token_hash = ?`,
+    )
+    .get(tokenHash) as
+    | {
+        meeting_type_name: string
+        meeting_type_description: string
+        duration_minutes: number
+        starts_at: number
+        ends_at: number
+      }
+    | undefined
+
+  if (!booking) return undefined
+  return {
+    meetingType: {
+      name: booking.meeting_type_name,
+      description: booking.meeting_type_description,
+      durationMinutes: booking.duration_minutes,
+    },
+    startAt: new Date(booking.starts_at).toISOString(),
+    endAt: new Date(booking.ends_at).toISOString(),
+    status: 'confirmed' as const,
+  }
+}
+
 export function createBookingWithRetry(
   database: DatabaseSync,
   request: CreateBookingRequest,

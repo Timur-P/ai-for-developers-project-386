@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Alert, Button, Container, Typography } from '@mui/material'
 import BookingPage from './BookingPage'
+import ConfirmationPage from './ConfirmationPage'
 import HomePage from './HomePage'
 import LoginPage from './LoginPage'
 import OwnerPage from './OwnerPage'
@@ -41,6 +42,22 @@ export default function App() {
   }
   if (pathname === '/owner' || pathname.startsWith('/owner/')) {
     return <OwnerPage />
+  }
+
+  const confirmationMatch = pathname.match(
+    /^\/confirmation\/([A-Za-z0-9_-]+)\/?$/,
+  )
+  if (confirmationMatch) {
+    return (
+      <ConfirmationPage
+        token={confirmationMatch[1]}
+        onBackToCatalog={() => {
+          window.history.pushState({}, '', '/')
+          currentLocation.current = '/'
+          setPathname('/')
+        }}
+      />
+    )
   }
 
   return <GuestApp />
