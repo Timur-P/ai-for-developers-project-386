@@ -11,6 +11,7 @@ import App from './App'
 import {
   getMeetingTypes,
   getOwnerAvailability,
+  getOwnerBookings,
   getOwnerSession,
   changeOwnerPassword,
   loginOwner,
@@ -23,6 +24,7 @@ vi.mock('./client', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./client')>()),
   getMeetingTypes: vi.fn(),
   getOwnerAvailability: vi.fn(),
+  getOwnerBookings: vi.fn(),
   getOwnerSession: vi.fn(),
   changeOwnerPassword: vi.fn(),
   loginOwner: vi.fn(),
@@ -31,6 +33,7 @@ vi.mock('./client', async (importOriginal) => ({
 
 const getMeetingTypesMock = vi.mocked(getMeetingTypes)
 const getOwnerAvailabilityMock = vi.mocked(getOwnerAvailability)
+const getOwnerBookingsMock = vi.mocked(getOwnerBookings)
 const getOwnerSessionMock = vi.mocked(getOwnerSession)
 const changeOwnerPasswordMock = vi.mocked(changeOwnerPassword)
 const loginOwnerMock = vi.mocked(loginOwner)
@@ -47,6 +50,7 @@ beforeEach(() => {
     weeklyWorkingHours: [],
     unavailabilityPeriods: [],
   })
+  getOwnerBookingsMock.mockResolvedValue({ items: [], nextCursor: null })
 })
 
 afterEach(() => {
@@ -71,6 +75,7 @@ describe('Защищённый раздел владельца', () => {
     expect(screen.getByText('Проверка сессии…')).toBeTruthy()
     expect(screen.queryByText('Защищённый раздел владельца')).toBeNull()
     expect(getMeetingTypesMock).not.toHaveBeenCalled()
+    expect(getOwnerBookingsMock).not.toHaveBeenCalled()
 
     await act(async () => {
       resolveSession(session)
@@ -82,6 +87,8 @@ describe('Защищённый раздел владельца', () => {
       }),
     ).toBeTruthy()
     expect(screen.getByText('Вошли как owner')).toBeTruthy()
+    expect(await screen.findByText('Нет предстоящих встреч')).toBeTruthy()
+    expect(getOwnerBookingsMock).toHaveBeenCalledWith('upcoming')
   })
 
   it('очищает защищённое состояние при 401 и сохраняет локальный return URL', async () => {

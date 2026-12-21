@@ -100,6 +100,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/owner/bookings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listOwnerBookings"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/owner/meeting-types": {
         parameters: {
             query?: never;
@@ -284,9 +300,41 @@ export interface components {
         };
         /** @enum {string} */
         MeetingTypeStatus: "active" | "archived";
+        OwnerBooking: {
+            /** Format: uuid */
+            id: string;
+            meetingType: components["schemas"]["OwnerBookingMeetingType"];
+            meetingTypeSnapshot: components["schemas"]["MeetingTypeSnapshot"];
+            guest: components["schemas"]["OwnerGuest"];
+            /** Format: date-time */
+            startAt: string;
+            /** Format: date-time */
+            endAt: string;
+            /** Format: date-time */
+            createdAt: string;
+            /** @enum {string} */
+            status: "confirmed";
+        };
+        OwnerBookingCollection: {
+            items: components["schemas"]["OwnerBooking"][];
+            nextCursor: string | null;
+        };
+        OwnerBookingMeetingType: {
+            /** Format: uuid */
+            id: string;
+            status: components["schemas"]["MeetingTypeStatus"];
+        };
+        /** @enum {string} */
+        OwnerBookingView: "upcoming" | "past";
         OwnerCredentials: {
             login: string;
             password: string;
+        };
+        OwnerGuest: {
+            name: string;
+            phone: string;
+            email: string | null;
+            comment: string | null;
         };
         OwnerMeetingType: {
             /** Format: uuid */
@@ -886,6 +934,70 @@ export interface operations {
             };
             /** @description Client error */
             415: {
+                headers: {
+                    "Cache-Control": "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Client error */
+            422: {
+                headers: {
+                    "Cache-Control": "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Server error */
+            500: {
+                headers: {
+                    "Cache-Control": "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    listOwnerBookings: {
+        parameters: {
+            query?: {
+                view?: components["schemas"]["OwnerBookingView"];
+                cursor?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The request has succeeded. */
+            200: {
+                headers: {
+                    "Cache-Control": "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OwnerBookingCollection"];
+                };
+            };
+            /** @description The server could not understand the request due to invalid syntax. */
+            400: {
+                headers: {
+                    "Cache-Control": "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Access is unauthorized. */
+            401: {
                 headers: {
                     "Cache-Control": "no-store";
                     [name: string]: unknown;

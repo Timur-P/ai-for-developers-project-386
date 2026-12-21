@@ -228,6 +228,11 @@ describe('Настройки доступности', () => {
     expect(
       screen.getByRole('button', { name: 'Проверить предстоящие встречи' }),
     ).toBeTruthy()
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Проверить предстоящие встречи' }),
+    )
+    expect(window.location.pathname).toBe('/owner')
+    expect(window.location.search).toBe('?view=upcoming')
   })
 
   it('показывает пересечения у строк и разрешает соседние интервалы', async () => {

@@ -267,6 +267,57 @@ model BookingConfirmation {
   confirmationToken: string;
 }
 
+enum OwnerBookingView {
+  upcoming,
+  past,
+}
+
+model OwnerBookingMeetingType {
+  @format("uuid")
+  id: string;
+
+  status: MeetingTypeStatus;
+}
+
+model OwnerGuest {
+  @minLength(1)
+  @maxLength(100)
+  name: string;
+
+  @minLength(1)
+  phone: string;
+
+  @maxLength(254)
+  email: string | null;
+
+  @maxLength(1000)
+  comment: string | null;
+}
+
+model OwnerBooking {
+  @format("uuid")
+  id: string;
+
+  meetingType: OwnerBookingMeetingType;
+  meetingTypeSnapshot: MeetingTypeSnapshot;
+  guest: OwnerGuest;
+  startAt: utcDateTime;
+  endAt: utcDateTime;
+  createdAt: utcDateTime;
+  status: "confirmed";
+}
+
+model OwnerBookingCollection {
+  items: OwnerBooking[];
+  nextCursor: string | null;
+}
+
+model OwnerBookingCollectionResponse {
+  @statusCode statusCode: 200;
+  @header("Cache-Control") cacheControl: "no-store";
+  @body body: OwnerBookingCollection;
+}
+
 model CreatedBookingResponse {
   @statusCode statusCode: 201;
   @header("Cache-Control") cacheControl: "no-store";
@@ -462,6 +513,18 @@ model AvailabilityResponse {
   @header("Cache-Control") cacheControl: "no-store";
   @body body: Availability;
 }
+
+@get
+@route("/api/owner/bookings")
+op listOwnerBookings(
+  @query view?: OwnerBookingView,
+  @query @minLength(1) cursor?: string,
+):
+  | OwnerBookingCollectionResponse
+  | BadRequestResponse
+  | UnauthorizedResponse
+  | ValidationErrorResponse
+  | InternalErrorResponse;
 
 @get
 @route("/api/owner/availability")
