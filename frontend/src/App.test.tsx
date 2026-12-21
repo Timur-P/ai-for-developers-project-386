@@ -1,4 +1,5 @@
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -38,6 +39,55 @@ afterEach(() => {
 })
 
 describe('Гостевой каталог', () => {
+  it('показывает загрузку и безопасную ошибку, повторяет запрос без потери страницы', async () => {
+    window.history.replaceState({}, '', `/booking?type=${firstMeetingTypeId}`)
+    let rejectInitial!: (reason: Error) => void
+    let resolveRetry!: (types: MeetingType[]) => void
+    getMeetingTypesMock
+      .mockImplementationOnce(
+        () =>
+          new Promise<MeetingType[]>((_resolve, reject) => {
+            rejectInitial = reject
+          }),
+      )
+      .mockImplementationOnce(
+        () =>
+          new Promise<MeetingType[]>((resolve) => {
+            resolveRetry = resolve
+          }),
+      )
+    render(<App />)
+
+    expect(screen.getByText('Загрузка типов встреч…')).toBeTruthy()
+    expect(screen.queryByText('Сейчас нет доступных типов встреч')).toBeNull()
+
+    await act(async () => {
+      rejectInitial(new Error('SQL details and stack trace must stay private'))
+    })
+
+    expect(
+      await screen.findByText('Не удалось загрузить типы встреч'),
+    ).toBeTruthy()
+    expect(screen.queryByText(/SQL details/)).toBeNull()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Повторить' }))
+
+    expect(screen.getByText('Загрузка типов встреч…')).toBeTruthy()
+    expect(window.location.pathname).toBe('/booking')
+    expect(window.location.search).toBe(`?type=${firstMeetingTypeId}`)
+
+    await act(async () => {
+      resolveRetry(catalog)
+    })
+
+    expect(
+      await screen.findByRole('heading', { name: 'Запись: Знакомство' }),
+    ).toBeTruthy()
+    expect(getMeetingTypesMock).toHaveBeenCalledTimes(2)
+    expect(window.location.pathname).toBe('/booking')
+    expect(window.location.search).toBe(`?type=${firstMeetingTypeId}`)
+  })
+
   it('показывает пустое состояние по ответу SDK-адаптера', async () => {
     getMeetingTypesMock.mockResolvedValue([])
     render(<App />)
