@@ -261,6 +261,81 @@ model RateLimitedResponse {
   @body body: ErrorResponse;
 }
 
+model WeeklyWorkingHoursInput {
+  @minValue(0)
+  @maxValue(6)
+  weekday: int32;
+
+  @minValue(0)
+  @maxValue(1439)
+  startMinute: int32;
+
+  @minValue(1)
+  @maxValue(1440)
+  endMinute: int32;
+}
+
+model WeeklyWorkingHours extends WeeklyWorkingHoursInput {
+  @format("uuid")
+  id: string;
+}
+
+model UnavailabilityPeriodInput {
+  startAt: utcDateTime;
+  endAt: utcDateTime;
+}
+
+model UnavailabilityPeriod extends UnavailabilityPeriodInput {
+  @format("uuid")
+  id: string;
+}
+
+model AvailabilityInput {
+  @minLength(1)
+  timeZone: string;
+
+  weeklyWorkingHours: WeeklyWorkingHoursInput[];
+  unavailabilityPeriods: UnavailabilityPeriodInput[];
+}
+
+model Availability {
+  @minLength(1)
+  timeZone: string;
+
+  weeklyWorkingHours: WeeklyWorkingHours[];
+  unavailabilityPeriods: UnavailabilityPeriod[];
+}
+
+model AvailabilityResponse {
+  @statusCode statusCode: 200;
+  @header("Cache-Control") cacheControl: "no-store";
+  @body body: Availability;
+}
+
+@get
+@route("/api/owner/availability")
+op getOwnerAvailability():
+  | AvailabilityResponse
+  | BadRequestResponse
+  | UnauthorizedResponse
+  | InternalErrorResponse;
+
+@put
+@route("/api/owner/availability")
+op replaceOwnerAvailability(
+  @header("Origin") origin: string,
+  @header("X-CSRF-Token") csrfToken: string,
+  @body body: AvailabilityInput,
+):
+  | AvailabilityResponse
+  | BadRequestResponse
+  | UnauthorizedResponse
+  | ForbiddenResponse
+  | PayloadTooLargeResponse
+  | UnsupportedMediaTypeResponse
+  | ValidationErrorResponse
+  | InternalErrorResponse;
+
 @post
 @route("/api/owner/session")
 op createOwnerSession(

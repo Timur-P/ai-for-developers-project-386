@@ -1,5 +1,6 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { Button, Container, Typography } from '@mui/material'
+import AvailabilityPage from './AvailabilityPage'
 import {
   getOwnerSession,
   logoutOwner,
@@ -17,6 +18,12 @@ export default function OwnerPage() {
   const [loggingOut, setLoggingOut] = useState(false)
   const [actionError, setActionError] = useState<string>()
 
+  const expireSession = useCallback(() => {
+    setSession(undefined)
+    const returnUrl = `${window.location.pathname}${window.location.search}${window.location.hash}`
+    navigate(`/login?returnUrl=${encodeURIComponent(returnUrl)}`, true, true)
+  }, [])
+
   useEffect(() => {
     let active = true
     getOwnerSession()
@@ -26,9 +33,7 @@ export default function OwnerPage() {
       .catch((error: unknown) => {
         if (!active) return
         if (error instanceof OwnerApiError && error.status === 401) {
-          setSession(undefined)
-          const returnUrl = `${window.location.pathname}${window.location.search}${window.location.hash}`
-          navigate(`/login?returnUrl=${encodeURIComponent(returnUrl)}`, true)
+          expireSession()
           return
         }
         setLoadError(true)
@@ -36,7 +41,7 @@ export default function OwnerPage() {
     return () => {
       active = false
     }
-  }, [])
+  }, [expireSession])
 
   if (loadError) {
     return (
@@ -54,6 +59,14 @@ export default function OwnerPage() {
     )
   }
 
+  if (window.location.pathname === '/owner/availability') {
+    return (
+      <AvailabilityPage
+        csrfToken={session.csrfToken}
+        onSessionExpired={expireSession}
+      />
+    )
+  }
   if (window.location.pathname === '/owner/meeting-types') {
     return <OwnerMeetingTypesPage />
   }
@@ -67,6 +80,13 @@ export default function OwnerPage() {
         Защищённый раздел владельца
       </Typography>
       <Typography>Вошли как {session.login}</Typography>
+      <Button
+        variant="contained"
+        onClick={() => navigate('/owner/availability')}
+        sx={{ mt: 2, mr: 2 }}
+      >
+        Настроить доступность
+      </Button>
       {actionError && <Typography role="alert">{actionError}</Typography>}
       <OwnerPasswordForm
         csrfToken={session.csrfToken}
