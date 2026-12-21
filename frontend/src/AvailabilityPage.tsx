@@ -12,6 +12,7 @@ import {
   DialogContentText,
   DialogTitle,
   FormControlLabel,
+  MenuItem,
   Paper,
   Stack,
   TextField,
@@ -25,6 +26,11 @@ import {
   type AvailabilityInput,
 } from './client'
 import { navigate, setNavigationGuard } from './navigation'
+import {
+  formatUtcOffset,
+  utcToZonedDateTime,
+  zonedDateTimeCandidates,
+} from './availabilityTime'
 
 const weekdays = [
   { code: 1, label: 'Понедельник' },
@@ -59,10 +65,20 @@ interface DraftInterval {
   end: string
 }
 
+interface DraftPeriod {
+  key: string
+  startDate: string
+  startTime: string
+  endDate: string
+  endTime: string
+  startOffset?: number
+  endOffset?: number
+}
+
 interface AvailabilityDraft {
   timeZone: string
   weeklyWorkingHours: DraftInterval[]
-  unavailabilityPeriods: []
+  unavailabilityPeriods: DraftPeriod[]
 }
 
 interface AvailabilityPageProps {
@@ -88,7 +104,19 @@ function createDraft(availability: Availability): AvailabilityDraft {
       start: formatMinute(interval.startMinute),
       end: formatMinute(interval.endMinute),
     })),
-    unavailabilityPeriods: [],
+    unavailabilityPeriods: availability.unavailabilityPeriods.map((period) => {
+      const start = utcToZonedDateTime(period.startAt, availability.timeZone)
+      const end = utcToZonedDateTime(period.endAt, availability.timeZone)
+      return {
+        key: period.id,
+        startDate: start.date,
+        startTime: start.time,
+        endDate: end.date,
+        endTime: end.time,
+        startOffset: start.offsetMinutes,
+        endOffset: end.offsetMinutes,
+      }
+    }),
   }
 }
 
@@ -100,6 +128,32 @@ function parseMinute(value: string, end = false) {
   const minutes = Number(match[2])
   if (hours > 23 || minutes > 59) return Number.NaN
   return hours * 60 + minutes
+}
+
+function resolveBoundary(
+  date: string,
+  time: string,
+  timeZone: string,
+  offsetMinutes?: number,
+) {
+  const candidates = zonedDateTimeCandidates(date, time, timeZone)
+  if (candidates.length === 0) {
+    return {
+      error:
+        date && time
+          ? 'Это локальное время не существует в выбранной зоне'
+          : 'Укажите локальные дату и время',
+    }
+  }
+  if (offsetMinutes === undefined && candidates.length > 1) {
+    return { error: 'Выберите явное смещение повторённого локального времени' }
+  }
+  const candidate =
+    offsetMinutes === undefined
+      ? candidates[0]
+      : candidates.find((item) => item.offsetMinutes === offsetMinutes)
+  if (!candidate) return { error: 'Выберите смещение из доступных вариантов' }
+  return { candidate }
 }
 
 function validateDraft(draft: AvailabilityDraft) {
@@ -131,6 +185,30 @@ function validateDraft(draft: AvailabilityDraft) {
       }
     }
   }
+  for (const period of draft.unavailabilityPeriods) {
+    const start = resolveBoundary(
+      period.startDate,
+      period.startTime,
+      draft.timeZone,
+      period.startOffset,
+    )
+    const end = resolveBoundary(
+      period.endDate,
+      period.endTime,
+      draft.timeZone,
+      period.endOffset,
+    )
+    if (start.error) errors[`${period.key}.startAt`] = start.error
+    if (end.error) errors[`${period.key}.endAt`] = end.error
+    if (
+      start.candidate &&
+      end.candidate &&
+      start.candidate.utc >= end.candidate.utc
+    ) {
+      errors[`${period.key}.endAt`] =
+        'Начало должно быть раньше окончания в UTC'
+    }
+  }
   return errors
 }
 
@@ -142,7 +220,22 @@ function toAvailabilityInput(draft: AvailabilityDraft): AvailabilityInput {
       startMinute: parseMinute(interval.start),
       endMinute: parseMinute(interval.end, true),
     })),
-    unavailabilityPeriods: [],
+    unavailabilityPeriods: draft.unavailabilityPeriods.map((period) => {
+      const start = resolveBoundary(
+        period.startDate,
+        period.startTime,
+        draft.timeZone,
+        period.startOffset,
+      ).candidate
+      const end = resolveBoundary(
+        period.endDate,
+        period.endTime,
+        draft.timeZone,
+        period.endOffset,
+      ).candidate
+      if (!start || !end) throw new Error('Unresolved unavailability period')
+      return { startAt: start.utc, endAt: end.utc }
+    }),
   }
 }
 
@@ -293,6 +386,63 @@ export default function AvailabilityPage({
     )
   }
 
+  const addPeriod = () => {
+    setSaved(false)
+    setSaveError(undefined)
+    setRowErrors({})
+    nextClientKey += 1
+    setDraft((current) =>
+      current
+        ? {
+            ...current,
+            unavailabilityPeriods: [
+              ...current.unavailabilityPeriods,
+              {
+                key: `draft-${nextClientKey}`,
+                startDate: '',
+                startTime: '',
+                endDate: '',
+                endTime: '',
+              },
+            ],
+          }
+        : current,
+    )
+  }
+
+  const updatePeriod = (key: string, patch: Partial<DraftPeriod>) => {
+    setSaved(false)
+    setSaveError(undefined)
+    setRowErrors({})
+    setDraft((current) =>
+      current
+        ? {
+            ...current,
+            unavailabilityPeriods: current.unavailabilityPeriods.map(
+              (period) =>
+                period.key === key ? { ...period, ...patch } : period,
+            ),
+          }
+        : current,
+    )
+  }
+
+  const removePeriod = (key: string) => {
+    setSaved(false)
+    setSaveError(undefined)
+    setRowErrors({})
+    setDraft((current) =>
+      current
+        ? {
+            ...current,
+            unavailabilityPeriods: current.unavailabilityPeriods.filter(
+              (period) => period.key !== key,
+            ),
+          }
+        : current,
+    )
+  }
+
   const requestSave = () => {
     setSaveError(undefined)
     const errors = validateDraft(draft)
@@ -328,6 +478,17 @@ export default function AvailabilityPage({
             ? draft.weeklyWorkingHours[Number(match[1])]
             : undefined
           if (interval) serverRowErrors[interval.key] = fieldError.message
+          const periodMatch =
+            /^unavailabilityPeriods\.(\d+)\.(startAt|endAt)$/.exec(
+              fieldError.field,
+            )
+          const period = periodMatch
+            ? draft.unavailabilityPeriods[Number(periodMatch[1])]
+            : undefined
+          if (period && periodMatch) {
+            serverRowErrors[`${period.key}.${periodMatch[2]}`] =
+              fieldError.message
+          }
         }
         setRowErrors(serverRowErrors)
       } else {
@@ -361,7 +522,18 @@ export default function AvailabilityPage({
                 setSaved(false)
                 setSaveError(undefined)
                 setDraft((current) =>
-                  current ? { ...current, timeZone: value } : current,
+                  current
+                    ? {
+                        ...current,
+                        timeZone: value,
+                        unavailabilityPeriods:
+                          current.unavailabilityPeriods.map((period) => ({
+                            ...period,
+                            startOffset: undefined,
+                            endOffset: undefined,
+                          })),
+                      }
+                    : current,
                 )
               }
             }}
@@ -516,6 +688,173 @@ export default function AvailabilityPage({
                 </Paper>
               )
             })}
+          </Stack>
+        </Paper>
+        <Paper variant="outlined" sx={{ p: 3 }}>
+          <Typography component="h2" variant="h6" gutterBottom>
+            Разовые периоды недоступности
+          </Typography>
+          <Typography color="text.secondary">
+            Периоды могут пересекаться друг с другом и рабочим расписанием.
+          </Typography>
+          <Stack spacing={2} sx={{ mt: 2 }}>
+            {draft.unavailabilityPeriods.map((period, index) => {
+              const startCandidates = zonedDateTimeCandidates(
+                period.startDate,
+                period.startTime,
+                draft.timeZone,
+              )
+              const endCandidates = zonedDateTimeCandidates(
+                period.endDate,
+                period.endTime,
+                draft.timeZone,
+              )
+              return (
+                <Box
+                  key={period.key}
+                  role="group"
+                  aria-label={`Период недоступности ${index + 1}`}
+                >
+                  <Stack spacing={2}>
+                    <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
+                      <TextField
+                        label="Дата начала"
+                        type="date"
+                        value={period.startDate}
+                        disabled={saving}
+                        onChange={(event) =>
+                          updatePeriod(period.key, {
+                            startDate: event.target.value,
+                            startOffset: undefined,
+                          })
+                        }
+                        slotProps={{ inputLabel: { shrink: true } }}
+                        fullWidth
+                      />
+                      <TextField
+                        label="Время начала"
+                        type="time"
+                        value={period.startTime}
+                        disabled={saving}
+                        error={Boolean(rowErrors[`${period.key}.startAt`])}
+                        helperText={rowErrors[`${period.key}.startAt`]}
+                        onChange={(event) =>
+                          updatePeriod(period.key, {
+                            startTime: event.target.value,
+                            startOffset: undefined,
+                          })
+                        }
+                        slotProps={{
+                          htmlInput: { step: 60 },
+                          inputLabel: { shrink: true },
+                        }}
+                        fullWidth
+                      />
+                    </Stack>
+                    {startCandidates.length > 1 && (
+                      <TextField
+                        select
+                        label="Смещение начала"
+                        value={period.startOffset?.toString() ?? ''}
+                        disabled={saving}
+                        error={Boolean(rowErrors[`${period.key}.startAt`])}
+                        helperText="Повторённое локальное время: выберите смещение"
+                        onChange={(event) =>
+                          updatePeriod(period.key, {
+                            startOffset: Number(event.target.value),
+                          })
+                        }
+                      >
+                        <MenuItem value="" disabled>
+                          Выберите смещение
+                        </MenuItem>
+                        {startCandidates.map((candidate) => (
+                          <MenuItem
+                            key={candidate.offsetMinutes}
+                            value={candidate.offsetMinutes.toString()}
+                          >
+                            {formatUtcOffset(candidate.offsetMinutes)}
+                          </MenuItem>
+                        ))}
+                      </TextField>
+                    )}
+                    <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
+                      <TextField
+                        label="Дата окончания"
+                        type="date"
+                        value={period.endDate}
+                        disabled={saving}
+                        onChange={(event) =>
+                          updatePeriod(period.key, {
+                            endDate: event.target.value,
+                            endOffset: undefined,
+                          })
+                        }
+                        slotProps={{ inputLabel: { shrink: true } }}
+                        fullWidth
+                      />
+                      <TextField
+                        label="Время окончания"
+                        type="time"
+                        value={period.endTime}
+                        disabled={saving}
+                        error={Boolean(rowErrors[`${period.key}.endAt`])}
+                        helperText={rowErrors[`${period.key}.endAt`]}
+                        onChange={(event) =>
+                          updatePeriod(period.key, {
+                            endTime: event.target.value,
+                            endOffset: undefined,
+                          })
+                        }
+                        slotProps={{
+                          htmlInput: { step: 60 },
+                          inputLabel: { shrink: true },
+                        }}
+                        fullWidth
+                      />
+                    </Stack>
+                    {endCandidates.length > 1 && (
+                      <TextField
+                        select
+                        label="Смещение окончания"
+                        value={period.endOffset?.toString() ?? ''}
+                        disabled={saving}
+                        error={Boolean(rowErrors[`${period.key}.endAt`])}
+                        helperText="Повторённое локальное время: выберите смещение"
+                        onChange={(event) =>
+                          updatePeriod(period.key, {
+                            endOffset: Number(event.target.value),
+                          })
+                        }
+                      >
+                        <MenuItem value="" disabled>
+                          Выберите смещение
+                        </MenuItem>
+                        {endCandidates.map((candidate) => (
+                          <MenuItem
+                            key={candidate.offsetMinutes}
+                            value={candidate.offsetMinutes.toString()}
+                          >
+                            {formatUtcOffset(candidate.offsetMinutes)}
+                          </MenuItem>
+                        ))}
+                      </TextField>
+                    )}
+                    <Button
+                      color="error"
+                      onClick={() => removePeriod(period.key)}
+                      disabled={saving}
+                      sx={{ alignSelf: 'flex-start' }}
+                    >
+                      Удалить период недоступности
+                    </Button>
+                  </Stack>
+                </Box>
+              )
+            })}
+            <Button onClick={addPeriod} disabled={saving}>
+              Добавить период недоступности
+            </Button>
           </Stack>
         </Paper>
         {saveError && <Alert severity="error">{saveError}</Alert>}
