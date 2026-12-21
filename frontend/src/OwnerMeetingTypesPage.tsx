@@ -5,18 +5,32 @@ import {
   Card,
   CardContent,
   Container,
+  Dialog,
+  DialogActions,
+  DialogContent,
+  DialogTitle,
   Stack,
   Tab,
   Tabs,
   Typography,
 } from '@mui/material'
-import { getOwnerMeetingTypes } from './client'
+import {
+  archiveOwnerMeetingType,
+  getOwnerMeetingTypes,
+  restoreOwnerMeetingType,
+} from './client'
 import type { OwnerMeetingType } from './meetingTypes'
 import { navigate } from './navigation'
 
 type MeetingTypeStatus = 'active' | 'archived'
 
-export default function OwnerMeetingTypesPage() {
+interface OwnerMeetingTypesPageProps {
+  csrfToken: string
+}
+
+export default function OwnerMeetingTypesPage({
+  csrfToken,
+}: OwnerMeetingTypesPageProps) {
   const [status, setStatus] = useState<MeetingTypeStatus>(() =>
     new URLSearchParams(window.location.search).get('status') === 'archived'
       ? 'archived'
@@ -25,6 +39,10 @@ export default function OwnerMeetingTypesPage() {
   const [items, setItems] = useState<OwnerMeetingType[]>()
   const [loadError, setLoadError] = useState(false)
   const [loadAttempt, setLoadAttempt] = useState(0)
+  const [archiveCandidate, setArchiveCandidate] = useState<OwnerMeetingType>()
+  const [pendingId, setPendingId] = useState<string>()
+  const [actionError, setActionError] = useState<string>()
+  const [successMessage, setSuccessMessage] = useState<string>()
 
   useEffect(() => {
     let active = true
@@ -52,6 +70,41 @@ export default function OwnerMeetingTypesPage() {
     setItems(undefined)
     setLoadError(false)
     setLoadAttempt((attempt) => attempt + 1)
+  }
+
+  const archiveMeetingType = async () => {
+    if (!archiveCandidate) return
+    const id = archiveCandidate.id
+    setPendingId(id)
+    setActionError(undefined)
+    setSuccessMessage(undefined)
+    try {
+      const archived = await archiveOwnerMeetingType(id, csrfToken)
+      setItems((current) => current?.filter((item) => item.id !== archived.id))
+      setArchiveCandidate(undefined)
+      setSuccessMessage('Тип встречи архивирован')
+    } catch {
+      setActionError('Не удалось архивировать тип встречи. Повторите попытку')
+    } finally {
+      setPendingId(undefined)
+    }
+  }
+
+  const restoreMeetingType = async (meetingType: OwnerMeetingType) => {
+    setPendingId(meetingType.id)
+    setActionError(undefined)
+    setSuccessMessage(undefined)
+    try {
+      const restored = await restoreOwnerMeetingType(meetingType.id, csrfToken)
+      setItems((current) => current?.filter((item) => item.id !== restored.id))
+      setSuccessMessage(
+        'Тип встречи восстановлен и возвращён в гостевой каталог на прежнюю позицию.',
+      )
+    } catch {
+      setActionError('Не удалось восстановить тип встречи. Повторите попытку')
+    } finally {
+      setPendingId(undefined)
+    }
   }
 
   return (
@@ -82,6 +135,12 @@ export default function OwnerMeetingTypesPage() {
           Создать тип встречи
         </Button>
       )}
+      {successMessage && (
+        <Typography role="status">{successMessage}</Typography>
+      )}
+      {actionError && !archiveCandidate && (
+        <Typography role="alert">{actionError}</Typography>
+      )}
       {loadError ? (
         <>
           <Typography role="alert">Не удалось загрузить типы встреч</Typography>
@@ -110,14 +169,39 @@ export default function OwnerMeetingTypesPage() {
                   {meetingType.durationMinutes} минут
                 </Typography>
                 {meetingType.status === 'active' && (
+                  <Stack direction="row" spacing={1} sx={{ mt: 2 }}>
+                    <Button
+                      variant="outlined"
+                      disabled={pendingId === meetingType.id}
+                      onClick={() =>
+                        navigate(`/owner/meeting-types/${meetingType.id}/edit`)
+                      }
+                    >
+                      Редактировать
+                    </Button>
+                    <Button
+                      variant="outlined"
+                      disabled={pendingId === meetingType.id}
+                      onClick={() => {
+                        setArchiveCandidate(meetingType)
+                        setActionError(undefined)
+                        setSuccessMessage(undefined)
+                      }}
+                    >
+                      Архивировать
+                    </Button>
+                  </Stack>
+                )}
+                {meetingType.status === 'archived' && (
                   <Button
                     variant="outlined"
-                    onClick={() =>
-                      navigate(`/owner/meeting-types/${meetingType.id}/edit`)
-                    }
+                    disabled={pendingId === meetingType.id}
+                    onClick={() => restoreMeetingType(meetingType)}
                     sx={{ mt: 2 }}
                   >
-                    Редактировать
+                    {pendingId === meetingType.id
+                      ? 'Восстановление…'
+                      : 'Восстановить'}
                   </Button>
                 )}
               </CardContent>
@@ -125,6 +209,47 @@ export default function OwnerMeetingTypesPage() {
           ))}
         </Stack>
       )}
+      <Dialog
+        open={archiveCandidate !== undefined}
+        onClose={() => {
+          if (!pendingId) setArchiveCandidate(undefined)
+        }}
+        aria-labelledby="archive-dialog-title"
+      >
+        <DialogTitle id="archive-dialog-title">
+          Архивирование типа встречи
+        </DialogTitle>
+        <DialogContent>
+          <Typography gutterBottom>
+            Тип исчезнет из гостевого каталога и станет недоступен для новых
+            записей.
+          </Typography>
+          <Typography>
+            Существующие встречи и их условия не изменятся. Тип можно будет
+            восстановить.
+          </Typography>
+          {actionError && (
+            <Typography role="alert" sx={{ mt: 2 }}>
+              {actionError}
+            </Typography>
+          )}
+        </DialogContent>
+        <DialogActions>
+          <Button
+            disabled={pendingId !== undefined}
+            onClick={() => setArchiveCandidate(undefined)}
+          >
+            Отмена
+          </Button>
+          <Button
+            variant="contained"
+            disabled={pendingId !== undefined}
+            onClick={archiveMeetingType}
+          >
+            {pendingId ? 'Архивирование…' : 'Архивировать'}
+          </Button>
+        </DialogActions>
+      </Dialog>
     </Container>
   )
 }

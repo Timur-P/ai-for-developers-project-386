@@ -214,6 +214,82 @@ export async function ownerMeetingTypeRoutes(
   )
 
   app.post(
+    '/api/owner/meeting-types/:id/archive',
+    {
+      schema: {
+        querystring: {
+          type: 'object',
+          properties: {},
+          additionalProperties: false,
+        },
+      },
+    },
+    async (request, reply) => {
+      const { id } = request.params as { id: string }
+      const row = database
+        .prepare(
+          `SELECT id, name, description, duration_minutes, status, created_at
+           FROM meeting_types WHERE id = ?`,
+        )
+        .get(id) as MeetingTypeRow | undefined
+      if (!row) {
+        reply.code(404).send({
+          error: {
+            code: 'MEETING_TYPE_NOT_FOUND',
+            message: 'Тип встречи не найден',
+          },
+        })
+        return
+      }
+      if (row.status === 'active') {
+        database
+          .prepare("UPDATE meeting_types SET status = 'archived' WHERE id = ?")
+          .run(id)
+        row.status = 'archived'
+      }
+      return toOwnerMeetingType(row)
+    },
+  )
+
+  app.post(
+    '/api/owner/meeting-types/:id/restore',
+    {
+      schema: {
+        querystring: {
+          type: 'object',
+          properties: {},
+          additionalProperties: false,
+        },
+      },
+    },
+    async (request, reply) => {
+      const { id } = request.params as { id: string }
+      const row = database
+        .prepare(
+          `SELECT id, name, description, duration_minutes, status, created_at
+           FROM meeting_types WHERE id = ?`,
+        )
+        .get(id) as MeetingTypeRow | undefined
+      if (!row) {
+        reply.code(404).send({
+          error: {
+            code: 'MEETING_TYPE_NOT_FOUND',
+            message: 'Тип встречи не найден',
+          },
+        })
+        return
+      }
+      if (row.status === 'archived') {
+        database
+          .prepare("UPDATE meeting_types SET status = 'active' WHERE id = ?")
+          .run(id)
+        row.status = 'active'
+      }
+      return toOwnerMeetingType(row)
+    },
+  )
+
+  app.post(
     '/api/owner/meeting-types',
     {
       schema: {

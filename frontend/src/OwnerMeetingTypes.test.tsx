@@ -1,27 +1,40 @@
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import App from './App'
 import {
+  archiveOwnerMeetingType,
   createOwnerMeetingType,
   getOwnerMeetingType,
   getOwnerMeetingTypes,
   getOwnerSession,
   OwnerApiError,
   type OwnerSession,
+  restoreOwnerMeetingType,
   updateOwnerMeetingType,
 } from './client'
 import type { OwnerMeetingType } from './meetingTypes'
 
 vi.mock('./client', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./client')>()),
+  archiveOwnerMeetingType: vi.fn(),
   createOwnerMeetingType: vi.fn(),
   getOwnerMeetingType: vi.fn(),
   getOwnerMeetingTypes: vi.fn(),
   getOwnerSession: vi.fn(),
+  restoreOwnerMeetingType: vi.fn(),
   updateOwnerMeetingType: vi.fn(),
 }))
 
 const getOwnerMeetingTypesMock = vi.mocked(getOwnerMeetingTypes)
+const archiveOwnerMeetingTypeMock = vi.mocked(archiveOwnerMeetingType)
+const restoreOwnerMeetingTypeMock = vi.mocked(restoreOwnerMeetingType)
 const getOwnerMeetingTypeMock = vi.mocked(getOwnerMeetingType)
 const createOwnerMeetingTypeMock = vi.mocked(createOwnerMeetingType)
 const getOwnerSessionMock = vi.mocked(getOwnerSession)
@@ -492,5 +505,222 @@ describe('Каталог типов владельца', () => {
         .getByRole('button', { name: 'Создать тип' })
         .hasAttribute('disabled'),
     ).toBe(false)
+  })
+})
+
+describe('Архивирование типа встречи', () => {
+  it('объясняет последствия и только после ответа убирает карточку, блокируя лишь её действия', async () => {
+    const otherType = {
+      ...activeType,
+      id: '00000000-0000-4000-8000-000000000003',
+      name: 'Другой тип',
+    }
+    getOwnerMeetingTypesMock.mockResolvedValueOnce([activeType, otherType])
+    let resolveArchive!: (meetingType: OwnerMeetingType) => void
+    archiveOwnerMeetingTypeMock.mockImplementationOnce(
+      () =>
+        new Promise<OwnerMeetingType>((resolve) => {
+          resolveArchive = resolve
+        }),
+    )
+    render(<App />)
+
+    const targetCard = (
+      await screen.findByRole('heading', { name: activeType.name })
+    ).closest('article') as HTMLElement
+    const otherCard = screen
+      .getByRole('heading', { name: otherType.name })
+      .closest('article') as HTMLElement
+    fireEvent.click(
+      within(targetCard).getByRole('button', { name: 'Архивировать' }),
+    )
+
+    const dialog = screen.getByRole('dialog', {
+      name: 'Архивирование типа встречи',
+    })
+    expect(
+      within(dialog).getByText(
+        'Тип исчезнет из гостевого каталога и станет недоступен для новых записей.',
+      ),
+    ).toBeTruthy()
+    expect(
+      within(dialog).getByText(
+        'Существующие встречи и их условия не изменятся. Тип можно будет восстановить.',
+      ),
+    ).toBeTruthy()
+    expect(archiveOwnerMeetingTypeMock).not.toHaveBeenCalled()
+
+    fireEvent.click(
+      within(dialog).getByRole('button', { name: 'Архивировать' }),
+    )
+    expect(archiveOwnerMeetingTypeMock).toHaveBeenCalledWith(
+      activeType.id,
+      session.csrfToken,
+    )
+    expect(targetCard.isConnected).toBe(true)
+    expect(targetCard.textContent).toContain(activeType.name)
+    expect(
+      within(targetCard)
+        .getByRole('button', { name: 'Редактировать', hidden: true })
+        .hasAttribute('disabled'),
+    ).toBe(true)
+    expect(
+      within(otherCard)
+        .getByRole('button', { name: 'Редактировать', hidden: true })
+        .hasAttribute('disabled'),
+    ).toBe(false)
+    expect(
+      within(otherCard)
+        .getByRole('button', { name: 'Архивировать', hidden: true })
+        .hasAttribute('disabled'),
+    ).toBe(false)
+
+    await act(async () => {
+      resolveArchive({ ...activeType, status: 'archived' })
+    })
+
+    expect(screen.queryByRole('heading', { name: activeType.name })).toBeNull()
+    expect(
+      await screen.findByRole('heading', { name: otherType.name }),
+    ).toBeTruthy()
+    expect(screen.getByText('Тип встречи архивирован')).toBeTruthy()
+    expect(
+      screen
+        .getByRole('tab', { name: 'Активные' })
+        .getAttribute('aria-selected'),
+    ).toBe('true')
+    expect(archiveOwnerMeetingTypeMock).toHaveBeenCalledOnce()
+  })
+
+  it('при сетевой ошибке сохраняет карточку и предлагает повторить из диалога', async () => {
+    getOwnerMeetingTypesMock.mockResolvedValueOnce([activeType])
+    archiveOwnerMeetingTypeMock.mockRejectedValueOnce(new Error('network down'))
+    render(<App />)
+
+    const card = (
+      await screen.findByRole('heading', { name: activeType.name })
+    ).closest('article') as HTMLElement
+    fireEvent.click(within(card).getByRole('button', { name: 'Архивировать' }))
+    const dialog = screen.getByRole('dialog', {
+      name: 'Архивирование типа встречи',
+    })
+    fireEvent.click(
+      within(dialog).getByRole('button', { name: 'Архивировать' }),
+    )
+
+    expect(
+      await within(dialog).findByText(
+        'Не удалось архивировать тип встречи. Повторите попытку',
+      ),
+    ).toBeTruthy()
+    expect(card.isConnected).toBe(true)
+    expect(card.textContent).toContain(activeType.name)
+    expect(within(dialog).queryByText('network down')).toBeNull()
+    expect(
+      within(dialog)
+        .getByRole('button', { name: 'Архивировать' })
+        .hasAttribute('disabled'),
+    ).toBe(false)
+    expect(archiveOwnerMeetingTypeMock).toHaveBeenCalledOnce()
+  })
+})
+
+describe('Восстановление типа встречи', () => {
+  it('выполняется без диалога, после ответа убирает карточку из архива и не переключает вкладку', async () => {
+    window.history.replaceState({}, '', '/owner/meeting-types?status=archived')
+    const otherType = {
+      ...archivedType,
+      id: '00000000-0000-4000-8000-000000000003',
+      name: 'Другой архивный тип',
+    }
+    getOwnerMeetingTypesMock.mockResolvedValueOnce([archivedType, otherType])
+    let resolveRestore!: (meetingType: OwnerMeetingType) => void
+    restoreOwnerMeetingTypeMock.mockImplementationOnce(
+      () =>
+        new Promise<OwnerMeetingType>((resolve) => {
+          resolveRestore = resolve
+        }),
+    )
+    render(<App />)
+
+    const targetCard = (
+      await screen.findByRole('heading', { name: archivedType.name })
+    ).closest('article') as HTMLElement
+    const otherCard = screen
+      .getByRole('heading', { name: otherType.name })
+      .closest('article') as HTMLElement
+    expect(screen.queryByRole('dialog')).toBeNull()
+    fireEvent.click(
+      within(targetCard).getByRole('button', { name: 'Восстановить' }),
+    )
+
+    expect(restoreOwnerMeetingTypeMock).toHaveBeenCalledWith(
+      archivedType.id,
+      session.csrfToken,
+    )
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(targetCard.isConnected).toBe(true)
+    expect(
+      within(targetCard)
+        .getByRole('button', { name: 'Восстановление…' })
+        .hasAttribute('disabled'),
+    ).toBe(true)
+    expect(
+      within(otherCard)
+        .getByRole('button', { name: 'Восстановить' })
+        .hasAttribute('disabled'),
+    ).toBe(false)
+
+    await act(async () => {
+      resolveRestore({ ...archivedType, status: 'active' })
+    })
+
+    expect(
+      await screen.findByRole('heading', { name: otherType.name }),
+    ).toBeTruthy()
+    expect(
+      screen.queryByRole('heading', { name: archivedType.name }),
+    ).toBeNull()
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(
+      screen.getByText(
+        'Тип встречи восстановлен и возвращён в гостевой каталог на прежнюю позицию.',
+      ),
+    ).toBeTruthy()
+    expect(
+      screen.getByRole('tab', { name: 'Архив' }).getAttribute('aria-selected'),
+    ).toBe('true')
+    expect(restoreOwnerMeetingTypeMock).toHaveBeenCalledOnce()
+  })
+
+  it('при ошибке сохраняет архивную карточку и безопасно предлагает повторить', async () => {
+    window.history.replaceState({}, '', '/owner/meeting-types?status=archived')
+    getOwnerMeetingTypesMock.mockResolvedValueOnce([archivedType])
+    restoreOwnerMeetingTypeMock.mockRejectedValueOnce(
+      new OwnerApiError(500, 'Внутренняя ошибка сервера'),
+    )
+    render(<App />)
+
+    const card = (
+      await screen.findByRole('heading', { name: archivedType.name })
+    ).closest('article') as HTMLElement
+    fireEvent.click(within(card).getByRole('button', { name: 'Восстановить' }))
+
+    expect(
+      await screen.findByText(
+        'Не удалось восстановить тип встречи. Повторите попытку',
+      ),
+    ).toBeTruthy()
+    expect(
+      screen.getByRole('heading', { name: archivedType.name }),
+    ).toBeTruthy()
+    expect(
+      within(card)
+        .getByRole('button', { name: 'Восстановить' })
+        .hasAttribute('disabled'),
+    ).toBe(false)
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(screen.queryByText('Внутренняя ошибка сервера')).toBeNull()
+    expect(restoreOwnerMeetingTypeMock).toHaveBeenCalledOnce()
   })
 })

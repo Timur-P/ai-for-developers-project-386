@@ -678,3 +678,220 @@ describe('GET /api/owner/meeting-types', () => {
     expect(invalidStatus.json().error.code).toBe('INVALID_REQUEST')
   })
 })
+
+describe('POST /api/owner/meeting-types/{id}/archive', () => {
+  it('идемпотентно архивирует тип, скрывает его от гостей и сохраняет в owner-архиве', async () => {
+    const app = await createApp()
+    const auth = await authenticate(app)
+    const create = async (name: string) => {
+      const response = await app.inject({
+        method: 'POST',
+        url: '/api/owner/meeting-types',
+        headers: {
+          cookie: auth.cookie,
+          origin,
+          'x-csrf-token': auth.csrfToken,
+        },
+        payload: { name, description: 'Описание', durationMinutes: 30 },
+      })
+      return response.json() as {
+        id: string
+        name: string
+        description: string
+        durationMinutes: number
+        status: string
+        createdAt: string
+      }
+    }
+    const first = await create('Первый')
+    now = initialNow + 1000
+    const second = await create('Второй')
+    const archive = (id: string) =>
+      app.inject({
+        method: 'POST',
+        url: `/api/owner/meeting-types/${id}/archive`,
+        headers: {
+          cookie: auth.cookie,
+          origin,
+          'x-csrf-token': auth.csrfToken,
+        },
+      })
+
+    const response = await archive(first.id)
+    expect(response.statusCode).toBe(200)
+    expect(response.headers['cache-control']).toBe('no-store')
+    const archived = { ...first, status: 'archived' }
+    expect(response.json()).toEqual(archived)
+
+    const repeated = await archive(first.id)
+    expect(repeated.statusCode).toBe(200)
+    expect(repeated.json()).toEqual(archived)
+
+    const active = await app.inject({
+      method: 'GET',
+      url: '/api/owner/meeting-types?status=active',
+      headers: { cookie: auth.cookie },
+    })
+    const archivedList = await app.inject({
+      method: 'GET',
+      url: '/api/owner/meeting-types?status=archived',
+      headers: { cookie: auth.cookie },
+    })
+    const catalog = await app.inject({
+      method: 'GET',
+      url: '/api/meeting-types',
+    })
+    expect(active.json().items).toEqual([second])
+    expect(archivedList.json().items).toEqual([archived])
+    expect(catalog.json().items.map((item: { id: string }) => item.id)).toEqual(
+      [second.id],
+    )
+
+    expect((await archive(second.id)).statusCode).toBe(200)
+    const emptyCatalog = await app.inject({
+      method: 'GET',
+      url: '/api/meeting-types',
+    })
+    expect(emptyCatalog.statusCode).toBe(200)
+    expect(emptyCatalog.json()).toEqual({ items: [] })
+  })
+})
+
+describe('POST /api/owner/meeting-types/{id}/restore', () => {
+  it('идемпотентно восстанавливает тот же ресурс на прежнюю позицию', async () => {
+    const app = await createApp()
+    const auth = await authenticate(app)
+    const create = async (name: string) => {
+      const response = await app.inject({
+        method: 'POST',
+        url: '/api/owner/meeting-types',
+        headers: {
+          cookie: auth.cookie,
+          origin,
+          'x-csrf-token': auth.csrfToken,
+        },
+        payload: { name, description: 'Описание', durationMinutes: 30 },
+      })
+      return response.json() as {
+        id: string
+        name: string
+        description: string
+        durationMinutes: number
+        status: string
+        createdAt: string
+      }
+    }
+    const first = await create('Первый')
+    now = initialNow + 1000
+    const second = await create('Второй')
+    now = initialNow + 2000
+    const third = await create('Третий')
+    const changeState = (id: string, operation: 'archive' | 'restore') =>
+      app.inject({
+        method: 'POST',
+        url: `/api/owner/meeting-types/${id}/${operation}`,
+        headers: {
+          cookie: auth.cookie,
+          origin,
+          'x-csrf-token': auth.csrfToken,
+        },
+      })
+    expect((await changeState(second.id, 'archive')).statusCode).toBe(200)
+
+    now = initialNow + 60_000
+    const response = await changeState(second.id, 'restore')
+    expect(response.statusCode).toBe(200)
+    expect(response.headers['cache-control']).toBe('no-store')
+    expect(response.json()).toEqual(second)
+
+    const repeated = await changeState(second.id, 'restore')
+    expect(repeated.statusCode).toBe(200)
+    expect(repeated.json()).toEqual(second)
+
+    const active = await app.inject({
+      method: 'GET',
+      url: '/api/owner/meeting-types?status=active',
+      headers: { cookie: auth.cookie },
+    })
+    const archived = await app.inject({
+      method: 'GET',
+      url: '/api/owner/meeting-types?status=archived',
+      headers: { cookie: auth.cookie },
+    })
+    const catalog = await app.inject({
+      method: 'GET',
+      url: '/api/meeting-types',
+    })
+    expect(active.json().items).toEqual([first, second, third])
+    expect(archived.json()).toEqual({ items: [] })
+    expect(catalog.json().items.map((item: { id: string }) => item.id)).toEqual(
+      [first.id, second.id, third.id],
+    )
+    expect(catalog.json().items[1]).toMatchObject({
+      id: second.id,
+      createdAt: second.createdAt,
+    })
+  })
+})
+
+describe('Ошибки archive и restore', () => {
+  it('требует owner-сессию, Origin и CSRF для обеих операций', async () => {
+    const app = await createApp()
+    const id = '00000000-0000-4000-8000-000000000024'
+    for (const operation of ['archive', 'restore']) {
+      const unauthenticated = await app.inject({
+        method: 'POST',
+        url: `/api/owner/meeting-types/${id}/${operation}`,
+      })
+      expect(unauthenticated.statusCode).toBe(401)
+      expect(unauthenticated.json().error.code).toBe('UNAUTHENTICATED')
+    }
+
+    const auth = await authenticate(app)
+    for (const operation of ['archive', 'restore']) {
+      const missingCsrf = await app.inject({
+        method: 'POST',
+        url: `/api/owner/meeting-types/${id}/${operation}`,
+        headers: { cookie: auth.cookie, origin },
+      })
+      const wrongOrigin = await app.inject({
+        method: 'POST',
+        url: `/api/owner/meeting-types/${id}/${operation}`,
+        headers: {
+          cookie: auth.cookie,
+          origin: 'https://attacker.example',
+          'x-csrf-token': auth.csrfToken,
+        },
+      })
+      expect(missingCsrf.statusCode).toBe(403)
+      expect(missingCsrf.json().error.code).toBe('CSRF_INVALID')
+      expect(wrongOrigin.statusCode).toBe(403)
+      expect(wrongOrigin.json().error.code).toBe('CSRF_INVALID')
+    }
+  })
+
+  it('возвращает 404 MEETING_TYPE_NOT_FOUND для отсутствующего типа', async () => {
+    const app = await createApp()
+    const auth = await authenticate(app)
+    const id = '00000000-0000-4000-8000-000000000404'
+    for (const operation of ['archive', 'restore']) {
+      const response = await app.inject({
+        method: 'POST',
+        url: `/api/owner/meeting-types/${id}/${operation}`,
+        headers: {
+          cookie: auth.cookie,
+          origin,
+          'x-csrf-token': auth.csrfToken,
+        },
+      })
+      expect(response.statusCode).toBe(404)
+      expect(response.headers['cache-control']).toBe('no-store')
+      expect(response.json()).toEqual({
+        error: {
+          code: 'MEETING_TYPE_NOT_FOUND',
+          message: 'Тип встречи не найден',
+        },
+      })
+    }
+  })
+})
