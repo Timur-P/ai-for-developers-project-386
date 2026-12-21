@@ -10,6 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import App from './App'
 import {
   getMeetingTypes,
+  getOwnerAvailability,
   getOwnerSession,
   loginOwner,
   logoutOwner,
@@ -20,12 +21,14 @@ import {
 vi.mock('./client', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./client')>()),
   getMeetingTypes: vi.fn(),
+  getOwnerAvailability: vi.fn(),
   getOwnerSession: vi.fn(),
   loginOwner: vi.fn(),
   logoutOwner: vi.fn(),
 }))
 
 const getMeetingTypesMock = vi.mocked(getMeetingTypes)
+const getOwnerAvailabilityMock = vi.mocked(getOwnerAvailability)
 const getOwnerSessionMock = vi.mocked(getOwnerSession)
 const loginOwnerMock = vi.mocked(loginOwner)
 const logoutOwnerMock = vi.mocked(logoutOwner)
@@ -36,11 +39,17 @@ const session: OwnerSession = {
 
 beforeEach(() => {
   getMeetingTypesMock.mockResolvedValue([])
+  getOwnerAvailabilityMock.mockResolvedValue({
+    timeZone: 'UTC',
+    weeklyWorkingHours: [],
+    unavailabilityPeriods: [],
+  })
 })
 
 afterEach(() => {
   cleanup()
   vi.resetAllMocks()
+  vi.restoreAllMocks()
   window.history.replaceState({}, '', '/')
 })
 
@@ -104,6 +113,38 @@ describe('Защищённый раздел владельца', () => {
     expect(logoutOwnerMock).toHaveBeenCalledWith(session.csrfToken)
     expect(screen.queryByText('Защищённый раздел владельца')).toBeNull()
     expect(screen.queryByText('Вошли как owner')).toBeNull()
+  })
+
+  it('открывает редактор доступности через SDK после проверки сессии', async () => {
+    window.history.replaceState({}, '', '/owner/availability')
+    getOwnerSessionMock.mockResolvedValue(session)
+    render(<App />)
+
+    expect(
+      await screen.findByRole('heading', { name: 'Настройки доступности' }),
+    ).toBeTruthy()
+    expect(getOwnerAvailabilityMock).toHaveBeenCalledOnce()
+    expect(getMeetingTypesMock).not.toHaveBeenCalled()
+  })
+
+  it('не покидает редактор по кнопке браузера Назад при отказе в подтверждении', async () => {
+    window.history.replaceState({}, '', '/')
+    window.history.pushState({}, '', '/owner/availability')
+    getOwnerSessionMock.mockResolvedValue(session)
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false)
+    render(<App />)
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Добавить первый интервал' }),
+    )
+
+    window.history.back()
+
+    await waitFor(() => expect(confirm).toHaveBeenCalled())
+    expect(window.location.pathname).toBe('/owner/availability')
+    expect(
+      screen.getByRole('heading', { name: 'Настройки доступности' }),
+    ).toBeTruthy()
+    expect(getMeetingTypesMock).not.toHaveBeenCalled()
   })
 })
 

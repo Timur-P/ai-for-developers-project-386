@@ -20,6 +20,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/owner/availability": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getOwnerAvailability"];
+        put: operations["replaceOwnerAvailability"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/owner/session": {
         parameters: {
             query?: never;
@@ -56,6 +72,16 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        Availability: {
+            timeZone: string;
+            weeklyWorkingHours: components["schemas"]["WeeklyWorkingHours"][];
+            unavailabilityPeriods: components["schemas"]["UnavailabilityPeriod"][];
+        };
+        AvailabilityInput: {
+            timeZone: string;
+            weeklyWorkingHours: components["schemas"]["WeeklyWorkingHoursInput"][];
+            unavailabilityPeriods: components["schemas"]["UnavailabilityPeriodInput"][];
+        };
         /** @enum {string} */
         ErrorCode: "MALFORMED_JSON" | "INVALID_REQUEST" | "INVALID_CREDENTIALS" | "UNAUTHENTICATED" | "CSRF_INVALID" | "INVALID_CURRENT_PASSWORD" | "MEETING_TYPE_NOT_FOUND" | "CONFIRMATION_NOT_FOUND" | "NOT_FOUND" | "MEETING_TYPE_UNAVAILABLE" | "MEETING_TYPE_CHANGED" | "SLOT_CONFLICT" | "SLOT_UNAVAILABLE" | "IDEMPOTENCY_KEY_CONFLICT" | "MEETING_TYPE_HAS_BOOKINGS" | "VALIDATION_ERROR" | "SLOT_INVALID" | "INVALID_CURSOR" | "PAYLOAD_TOO_LARGE" | "UNSUPPORTED_MEDIA_TYPE" | "RATE_LIMITED" | "INTERNAL_ERROR" | "TEMPORARY_UNAVAILABLE";
         ErrorDetails: {
@@ -94,6 +120,28 @@ export interface components {
             /** Format: date-time */
             createdAt: string;
             hasAvailableSlots: boolean;
+        };
+        UnavailabilityPeriod: {
+            /** Format: uuid */
+            id: string;
+        } & components["schemas"]["UnavailabilityPeriodInput"];
+        UnavailabilityPeriodInput: {
+            /** Format: date-time */
+            startAt: string;
+            /** Format: date-time */
+            endAt: string;
+        };
+        WeeklyWorkingHours: {
+            /** Format: uuid */
+            id: string;
+        } & components["schemas"]["WeeklyWorkingHoursInput"];
+        WeeklyWorkingHoursInput: {
+            /** Format: int32 */
+            weekday: number;
+            /** Format: int32 */
+            startMinute: number;
+            /** Format: int32 */
+            endMinute: number;
         };
     };
     responses: never;
@@ -145,6 +193,155 @@ export interface operations {
             };
             /** @description Client error */
             415: {
+                headers: {
+                    "Cache-Control": "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Server error */
+            500: {
+                headers: {
+                    "Cache-Control": "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    getOwnerAvailability: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The request has succeeded. */
+            200: {
+                headers: {
+                    "Cache-Control": "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Availability"];
+                };
+            };
+            /** @description The server could not understand the request due to invalid syntax. */
+            400: {
+                headers: {
+                    "Cache-Control": "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Access is unauthorized. */
+            401: {
+                headers: {
+                    "Cache-Control": "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Server error */
+            500: {
+                headers: {
+                    "Cache-Control": "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    replaceOwnerAvailability: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AvailabilityInput"];
+            };
+        };
+        responses: {
+            /** @description The request has succeeded. */
+            200: {
+                headers: {
+                    "Cache-Control": "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Availability"];
+                };
+            };
+            /** @description The server could not understand the request due to invalid syntax. */
+            400: {
+                headers: {
+                    "Cache-Control": "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Access is unauthorized. */
+            401: {
+                headers: {
+                    "Cache-Control": "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Access is forbidden. */
+            403: {
+                headers: {
+                    "Cache-Control": "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Client error */
+            413: {
+                headers: {
+                    "Cache-Control": "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Client error */
+            415: {
+                headers: {
+                    "Cache-Control": "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Client error */
+            422: {
                 headers: {
                     "Cache-Control": "no-store";
                     [name: string]: unknown;

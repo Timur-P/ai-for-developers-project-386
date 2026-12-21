@@ -74,6 +74,187 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+  /api/owner/availability:
+    get:
+      operationId: getOwnerAvailability
+      parameters: []
+      responses:
+        '200':
+          description: The request has succeeded.
+          headers:
+            Cache-Control:
+              required: true
+              schema:
+                type: string
+                enum:
+                  - no-store
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Availability'
+        '400':
+          description: The server could not understand the request due to invalid syntax.
+          headers:
+            Cache-Control:
+              required: true
+              schema:
+                type: string
+                enum:
+                  - no-store
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Access is unauthorized.
+          headers:
+            Cache-Control:
+              required: true
+              schema:
+                type: string
+                enum:
+                  - no-store
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Server error
+          headers:
+            Cache-Control:
+              required: true
+              schema:
+                type: string
+                enum:
+                  - no-store
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+    put:
+      operationId: replaceOwnerAvailability
+      parameters:
+        - name: Origin
+          in: header
+          required: true
+          schema:
+            type: string
+        - name: X-CSRF-Token
+          in: header
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: The request has succeeded.
+          headers:
+            Cache-Control:
+              required: true
+              schema:
+                type: string
+                enum:
+                  - no-store
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Availability'
+        '400':
+          description: The server could not understand the request due to invalid syntax.
+          headers:
+            Cache-Control:
+              required: true
+              schema:
+                type: string
+                enum:
+                  - no-store
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Access is unauthorized.
+          headers:
+            Cache-Control:
+              required: true
+              schema:
+                type: string
+                enum:
+                  - no-store
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Access is forbidden.
+          headers:
+            Cache-Control:
+              required: true
+              schema:
+                type: string
+                enum:
+                  - no-store
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '413':
+          description: Client error
+          headers:
+            Cache-Control:
+              required: true
+              schema:
+                type: string
+                enum:
+                  - no-store
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '415':
+          description: Client error
+          headers:
+            Cache-Control:
+              required: true
+              schema:
+                type: string
+                enum:
+                  - no-store
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: Client error
+          headers:
+            Cache-Control:
+              required: true
+              schema:
+                type: string
+                enum:
+                  - no-store
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Server error
+          headers:
+            Cache-Control:
+              required: true
+              schema:
+                type: string
+                enum:
+                  - no-store
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AvailabilityInput'
   /api/owner/session:
     post:
       operationId: createOwnerSession
@@ -383,6 +564,42 @@ paths:
                 $ref: '#/components/schemas/ErrorResponse'
 components:
   schemas:
+    Availability:
+      type: object
+      required:
+        - timeZone
+        - weeklyWorkingHours
+        - unavailabilityPeriods
+      properties:
+        timeZone:
+          type: string
+          minLength: 1
+        weeklyWorkingHours:
+          type: array
+          items:
+            $ref: '#/components/schemas/WeeklyWorkingHours'
+        unavailabilityPeriods:
+          type: array
+          items:
+            $ref: '#/components/schemas/UnavailabilityPeriod'
+    AvailabilityInput:
+      type: object
+      required:
+        - timeZone
+        - weeklyWorkingHours
+        - unavailabilityPeriods
+      properties:
+        timeZone:
+          type: string
+          minLength: 1
+        weeklyWorkingHours:
+          type: array
+          items:
+            $ref: '#/components/schemas/WeeklyWorkingHoursInput'
+        unavailabilityPeriods:
+          type: array
+          items:
+            $ref: '#/components/schemas/UnavailabilityPeriodInput'
     ErrorCode:
       type: string
       enum:
@@ -516,6 +733,60 @@ components:
           format: date-time
         hasAvailableSlots:
           type: boolean
+    UnavailabilityPeriod:
+      type: object
+      required:
+        - id
+      properties:
+        id:
+          type: string
+          format: uuid
+      allOf:
+        - $ref: '#/components/schemas/UnavailabilityPeriodInput'
+    UnavailabilityPeriodInput:
+      type: object
+      required:
+        - startAt
+        - endAt
+      properties:
+        startAt:
+          type: string
+          format: date-time
+        endAt:
+          type: string
+          format: date-time
+    WeeklyWorkingHours:
+      type: object
+      required:
+        - id
+      properties:
+        id:
+          type: string
+          format: uuid
+      allOf:
+        - $ref: '#/components/schemas/WeeklyWorkingHoursInput'
+    WeeklyWorkingHoursInput:
+      type: object
+      required:
+        - weekday
+        - startMinute
+        - endMinute
+      properties:
+        weekday:
+          type: integer
+          format: int32
+          minimum: 0
+          maximum: 6
+        startMinute:
+          type: integer
+          format: int32
+          minimum: 0
+          maximum: 1439
+        endMinute:
+          type: integer
+          format: int32
+          minimum: 1
+          maximum: 1440
 servers:
   - url: /
     description: Same-origin production

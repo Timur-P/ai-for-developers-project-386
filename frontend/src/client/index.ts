@@ -18,28 +18,66 @@ export async function getMeetingTypes(): Promise<MeetingType[]> {
 }
 
 export type OwnerSession = components['schemas']['OwnerSession']
+export type Availability = components['schemas']['Availability']
+export type AvailabilityInput = components['schemas']['AvailabilityInput']
+
+export async function getOwnerAvailability(): Promise<Availability> {
+  const { data, error, response } = await client.GET('/api/owner/availability')
+  if (error || !data) throw apiError(response.status, error)
+  return data
+}
+
+export async function replaceOwnerAvailability(
+  csrfToken: string,
+  availability: AvailabilityInput,
+): Promise<Availability> {
+  const { data, error, response } = await client.PUT(
+    '/api/owner/availability',
+    {
+      params: {
+        header: {
+          Origin: window.location.origin,
+          'X-CSRF-Token': csrfToken,
+        },
+      },
+      body: availability,
+    },
+  )
+  if (error || !data) throw apiError(response.status, error)
+  return data
+}
 
 export class OwnerApiError extends Error {
   constructor(
     public readonly status: number,
     message: string,
+    public readonly fieldErrors: components['schemas']['FieldError'][] = [],
   ) {
     super(message)
   }
 }
 
 function apiError(status: number, error: unknown) {
-  const message =
+  let message = 'Не удалось выполнить запрос'
+  let fieldErrors: components['schemas']['FieldError'][] = []
+  if (
     typeof error === 'object' &&
     error !== null &&
     'error' in error &&
     typeof error.error === 'object' &&
-    error.error !== null &&
-    'message' in error.error &&
-    typeof error.error.message === 'string'
-      ? error.error.message
-      : 'Не удалось выполнить запрос'
-  return new OwnerApiError(status, message)
+    error.error !== null
+  ) {
+    if ('message' in error.error && typeof error.error.message === 'string') {
+      message = error.error.message
+    }
+    if (
+      'fieldErrors' in error.error &&
+      Array.isArray(error.error.fieldErrors)
+    ) {
+      fieldErrors = error.error.fieldErrors
+    }
+  }
+  return new OwnerApiError(status, message, fieldErrors)
 }
 
 export async function getOwnerSession(): Promise<OwnerSession> {
