@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
-import { Button, Container, Typography } from '@mui/material'
+import { Alert, Button, Container, Typography } from '@mui/material'
 import BookingPage from './BookingPage'
 import HomePage from './HomePage'
 import LoginPage from './LoginPage'
 import OwnerPage from './OwnerPage'
-import { getMeetingTypes } from './client'
+import { getMeetingType, getMeetingTypes, OwnerApiError } from './client'
 import type { MeetingType } from './meetingTypes'
 import { confirmNavigation } from './navigation'
 
@@ -47,12 +47,48 @@ export default function App() {
 }
 
 function GuestApp() {
-  const [meetingTypes, setMeetingTypes] = useState<MeetingType[]>()
-  const [loadError, setLoadError] = useState(false)
-  const [loadAttempt, setLoadAttempt] = useState(0)
   const [selectedMeetingTypeId, setSelectedMeetingTypeId] = useState(
     getSelectedMeetingTypeId,
   )
+
+  useEffect(() => {
+    const syncWithLocation = () => {
+      setSelectedMeetingTypeId(getSelectedMeetingTypeId())
+    }
+
+    window.addEventListener('popstate', syncWithLocation)
+    return () => window.removeEventListener('popstate', syncWithLocation)
+  }, [])
+
+  const selectMeetingType = (id: string) => {
+    window.history.pushState({}, '', `/booking?type=${id}`)
+    setSelectedMeetingTypeId(id)
+  }
+  const backToCatalog = () => {
+    window.history.pushState({}, '', '/')
+    setSelectedMeetingTypeId(undefined)
+  }
+
+  if (selectedMeetingTypeId) {
+    return (
+      <BookingRoute
+        key={selectedMeetingTypeId}
+        meetingTypeId={selectedMeetingTypeId}
+        onBackToCatalog={backToCatalog}
+      />
+    )
+  }
+  return <GuestCatalog onSelectMeetingType={selectMeetingType} />
+}
+
+interface GuestCatalogProps {
+  onSelectMeetingType: (id: string) => void
+}
+
+function GuestCatalog({ onSelectMeetingType }: GuestCatalogProps) {
+  const [meetingTypes, setMeetingTypes] = useState<MeetingType[]>()
+  const [loadError, setLoadError] = useState(false)
+  const [loadAttempt, setLoadAttempt] = useState(0)
 
   useEffect(() => {
     let active = true
@@ -75,23 +111,20 @@ function GuestApp() {
   }, [loadAttempt])
 
   useEffect(() => {
-    const syncWithLocation = () => {
-      setSelectedMeetingTypeId(getSelectedMeetingTypeId())
+    const reload = () => {
+      if (document.visibilityState !== 'visible') return
+      setMeetingTypes(undefined)
+      setLoadError(false)
+      setLoadAttempt((attempt) => attempt + 1)
     }
-
-    window.addEventListener('popstate', syncWithLocation)
-    return () => window.removeEventListener('popstate', syncWithLocation)
+    document.addEventListener('visibilitychange', reload)
+    return () => document.removeEventListener('visibilitychange', reload)
   }, [])
 
   const retryLoad = () => {
     setMeetingTypes(undefined)
     setLoadError(false)
     setLoadAttempt((attempt) => attempt + 1)
-  }
-
-  const selectMeetingType = (id: string) => {
-    window.history.pushState({}, '', `/booking?type=${id}`)
-    setSelectedMeetingTypeId(id)
   }
 
   if (loadError) {
@@ -119,18 +152,95 @@ function GuestApp() {
     )
   }
 
-  const selectedMeetingType = meetingTypes.find(
-    (meetingType) => meetingType.id === selectedMeetingTypeId,
-  )
-
-  if (selectedMeetingType) {
-    return <BookingPage meetingType={selectedMeetingType} />
-  }
-
   return (
     <HomePage
       meetingTypes={meetingTypes}
-      onSelectMeetingType={selectMeetingType}
+      onSelectMeetingType={onSelectMeetingType}
     />
+  )
+}
+
+interface BookingRouteProps {
+  meetingTypeId: string
+  onBackToCatalog: () => void
+}
+
+function BookingRoute({ meetingTypeId, onBackToCatalog }: BookingRouteProps) {
+  const [meetingType, setMeetingType] = useState<MeetingType>()
+  const [loadError, setLoadError] = useState(false)
+  const [unavailableMessage, setUnavailableMessage] = useState<string>()
+  const [loadAttempt, setLoadAttempt] = useState(0)
+
+  useEffect(() => {
+    let active = true
+    getMeetingType(meetingTypeId)
+      .then((result) => {
+        if (active) setMeetingType(result)
+      })
+      .catch((error: unknown) => {
+        if (!active) return
+        if (error instanceof OwnerApiError && error.status === 404) {
+          setUnavailableMessage('Тип встречи не найден')
+        } else if (error instanceof OwnerApiError && error.status === 409) {
+          setUnavailableMessage('Этот тип встречи больше недоступен для записи')
+        } else {
+          setLoadError(true)
+        }
+      })
+    return () => {
+      active = false
+    }
+  }, [loadAttempt, meetingTypeId])
+
+  useEffect(() => {
+    const reload = () => {
+      if (document.visibilityState === 'visible') {
+        setLoadError(false)
+        setUnavailableMessage(undefined)
+        setLoadAttempt((attempt) => attempt + 1)
+      }
+    }
+    document.addEventListener('visibilitychange', reload)
+    return () => document.removeEventListener('visibilitychange', reload)
+  }, [])
+
+  if (unavailableMessage) {
+    return (
+      <Container component="main" maxWidth="md" sx={{ py: 6 }}>
+        <Alert severity="info">{unavailableMessage}</Alert>
+        <Button onClick={onBackToCatalog} sx={{ mt: 2 }}>
+          В каталог
+        </Button>
+      </Container>
+    )
+  }
+
+  if (loadError) {
+    return (
+      <Container component="main" maxWidth="md" sx={{ py: 6 }}>
+        <Alert severity="error">Не удалось загрузить тип встречи</Alert>
+        <Button
+          onClick={() => {
+            setLoadError(false)
+            setLoadAttempt((attempt) => attempt + 1)
+          }}
+          sx={{ mt: 2 }}
+        >
+          Повторить
+        </Button>
+      </Container>
+    )
+  }
+
+  if (!meetingType) {
+    return (
+      <Container component="main" maxWidth="md" sx={{ py: 6 }}>
+        <Typography>Загрузка типа встречи…</Typography>
+      </Container>
+    )
+  }
+
+  return (
+    <BookingPage meetingType={meetingType} onBackToCatalog={onBackToCatalog} />
   )
 }

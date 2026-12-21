@@ -22,6 +22,29 @@ export async function getMeetingTypes(): Promise<MeetingType[]> {
   return data.items
 }
 
+export type AvailableSlots = components['schemas']['AvailableSlots']
+
+export async function getMeetingType(id: string): Promise<MeetingType> {
+  const { data, error, response } = await client.GET(
+    '/api/meeting-types/{meetingTypeId}',
+    { params: { path: { meetingTypeId: id } } },
+  )
+  if (error || !data) throw apiError(response.status, error)
+  return data
+}
+
+export async function getMeetingTypeSlots(
+  meetingTypeId: string,
+  timeZone: string,
+): Promise<AvailableSlots> {
+  const { data, error, response } = await client.GET(
+    '/api/meeting-types/{meetingTypeId}/slots',
+    { params: { path: { meetingTypeId }, query: { timeZone } } },
+  )
+  if (error || !data) throw apiError(response.status, error)
+  return data
+}
+
 export type OwnerSession = components['schemas']['OwnerSession']
 export type Availability = components['schemas']['Availability']
 export type AvailabilityInput = components['schemas']['AvailabilityInput']

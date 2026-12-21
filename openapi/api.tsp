@@ -173,6 +173,43 @@ model MeetingTypeCollectionResponse {
   @body body: MeetingTypeCollection;
 }
 
+model PublicMeetingTypeResponse {
+  @statusCode statusCode: 200;
+  @header("Cache-Control") cacheControl: "no-store";
+  @body body: PublicMeetingType;
+}
+
+model Slot {
+  startAt: utcDateTime;
+  endAt: utcDateTime;
+}
+
+model SlotDay {
+  @pattern("^\\d{4}-\\d{2}-\\d{2}$")
+  date: string;
+
+  slots: Slot[];
+}
+
+model SlotWindow {
+  startAt: utcDateTime;
+  endAt: utcDateTime;
+}
+
+model AvailableSlots {
+  @minLength(1)
+  timeZone: string;
+
+  window: SlotWindow;
+  days: SlotDay[];
+}
+
+model AvailableSlotsResponse {
+  @statusCode statusCode: 200;
+  @header("Cache-Control") cacheControl: "no-store";
+  @body body: AvailableSlots;
+}
+
 model BadRequestResponse {
   @statusCode statusCode: 400;
   @header("Cache-Control") cacheControl: "no-store";
@@ -432,6 +469,28 @@ op listMeetingTypes():
   | BadRequestResponse
   | PayloadTooLargeResponse
   | UnsupportedMediaTypeResponse
+  | InternalErrorResponse;
+
+@get
+@route("/api/meeting-types/{meetingTypeId}")
+op getMeetingType(@path @format("uuid") meetingTypeId: string):
+  | PublicMeetingTypeResponse
+  | BadRequestResponse
+  | NotFoundResponse
+  | ConflictResponse
+  | InternalErrorResponse;
+
+@get
+@route("/api/meeting-types/{meetingTypeId}/slots")
+op getMeetingTypeSlots(
+  @path @format("uuid") meetingTypeId: string,
+  @query @minLength(1) timeZone: string,
+):
+  | AvailableSlotsResponse
+  | BadRequestResponse
+  | NotFoundResponse
+  | ConflictResponse
+  | ValidationErrorResponse
   | InternalErrorResponse;
 
 @get
