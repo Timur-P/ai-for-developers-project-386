@@ -67,6 +67,9 @@ function GuestApp() {
   const [selectedMeetingTypeId, setSelectedMeetingTypeId] = useState(
     getSelectedMeetingTypeId,
   )
+  const [refreshedMeetingTypes, setRefreshedMeetingTypes] =
+    useState<MeetingType[]>()
+  const [catalogNotice, setCatalogNotice] = useState<string>()
 
   useEffect(() => {
     const syncWithLocation = () => {
@@ -78,12 +81,19 @@ function GuestApp() {
   }, [])
 
   const selectMeetingType = (id: string) => {
+    setCatalogNotice(undefined)
     window.history.pushState({}, '', `/booking?type=${id}`)
     setSelectedMeetingTypeId(id)
   }
-  const backToCatalog = () => {
+  const backToCatalog = (message?: string) => {
+    setCatalogNotice(message)
     window.history.pushState({}, '', '/')
     setSelectedMeetingTypeId(undefined)
+  }
+  const refreshCatalog = () => {
+    getMeetingTypes()
+      .then(setRefreshedMeetingTypes)
+      .catch(() => setRefreshedMeetingTypes(undefined))
   }
 
   if (selectedMeetingTypeId) {
@@ -92,22 +102,42 @@ function GuestApp() {
         key={selectedMeetingTypeId}
         meetingTypeId={selectedMeetingTypeId}
         onBackToCatalog={backToCatalog}
+        onCatalogRefresh={refreshCatalog}
       />
     )
   }
-  return <GuestCatalog onSelectMeetingType={selectMeetingType} />
+  return (
+    <GuestCatalog
+      initialMeetingTypes={refreshedMeetingTypes}
+      notice={catalogNotice}
+      onSelectMeetingType={selectMeetingType}
+    />
+  )
 }
 
 interface GuestCatalogProps {
+  initialMeetingTypes?: MeetingType[]
+  notice?: string
   onSelectMeetingType: (id: string) => void
 }
 
-function GuestCatalog({ onSelectMeetingType }: GuestCatalogProps) {
-  const [meetingTypes, setMeetingTypes] = useState<MeetingType[]>()
+function GuestCatalog({
+  initialMeetingTypes,
+  notice,
+  onSelectMeetingType,
+}: GuestCatalogProps) {
+  const [meetingTypes, setMeetingTypes] = useState<MeetingType[] | undefined>(
+    initialMeetingTypes,
+  )
+  const skipInitialLoad = useRef(initialMeetingTypes !== undefined)
   const [loadError, setLoadError] = useState(false)
   const [loadAttempt, setLoadAttempt] = useState(0)
 
   useEffect(() => {
+    if (skipInitialLoad.current) {
+      skipInitialLoad.current = false
+      return
+    }
     let active = true
 
     getMeetingTypes()
@@ -172,6 +202,7 @@ function GuestCatalog({ onSelectMeetingType }: GuestCatalogProps) {
   return (
     <HomePage
       meetingTypes={meetingTypes}
+      notice={notice}
       onSelectMeetingType={onSelectMeetingType}
     />
   )
@@ -179,10 +210,15 @@ function GuestCatalog({ onSelectMeetingType }: GuestCatalogProps) {
 
 interface BookingRouteProps {
   meetingTypeId: string
-  onBackToCatalog: () => void
+  onBackToCatalog: (message?: string) => void
+  onCatalogRefresh: () => void
 }
 
-function BookingRoute({ meetingTypeId, onBackToCatalog }: BookingRouteProps) {
+function BookingRoute({
+  meetingTypeId,
+  onBackToCatalog,
+  onCatalogRefresh,
+}: BookingRouteProps) {
   const [meetingType, setMeetingType] = useState<MeetingType>()
   const [loadError, setLoadError] = useState(false)
   const [unavailableMessage, setUnavailableMessage] = useState<string>()
@@ -225,7 +261,7 @@ function BookingRoute({ meetingTypeId, onBackToCatalog }: BookingRouteProps) {
     return (
       <Container component="main" maxWidth="md" sx={{ py: 6 }}>
         <Alert severity="info">{unavailableMessage}</Alert>
-        <Button onClick={onBackToCatalog} sx={{ mt: 2 }}>
+        <Button onClick={() => onBackToCatalog()} sx={{ mt: 2 }}>
           В каталог
         </Button>
       </Container>
@@ -258,6 +294,10 @@ function BookingRoute({ meetingTypeId, onBackToCatalog }: BookingRouteProps) {
   }
 
   return (
-    <BookingPage meetingType={meetingType} onBackToCatalog={onBackToCatalog} />
+    <BookingPage
+      meetingType={meetingType}
+      onBackToCatalog={onBackToCatalog}
+      onCatalogRefresh={onCatalogRefresh}
+    />
   )
 }

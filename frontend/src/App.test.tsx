@@ -9,21 +9,29 @@ import {
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import App from './App'
 import {
+  createBooking,
   getConfirmation,
   getMeetingType,
   getMeetingTypes,
   getMeetingTypeSlots,
+  OwnerApiError,
 } from './client'
 import type { MeetingType } from './meetingTypes'
 
-vi.mock('./client', () => ({
-  getConfirmation: vi.fn(),
-  getMeetingType: vi.fn(),
-  getMeetingTypes: vi.fn(),
-  getMeetingTypeSlots: vi.fn(),
-}))
+vi.mock('./client', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./client')>()
+  return {
+    ...actual,
+    createBooking: vi.fn(),
+    getConfirmation: vi.fn(),
+    getMeetingType: vi.fn(),
+    getMeetingTypes: vi.fn(),
+    getMeetingTypeSlots: vi.fn(),
+  }
+})
 
 const getConfirmationMock = vi.mocked(getConfirmation)
+const createBookingMock = vi.mocked(createBooking)
 
 const getMeetingTypeMock = vi.mocked(getMeetingType)
 const getMeetingTypeSlotsMock = vi.mocked(getMeetingTypeSlots)
@@ -66,7 +74,9 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup()
+  sessionStorage.clear()
   getConfirmationMock.mockReset()
+  createBookingMock.mockReset()
   getMeetingTypesMock.mockReset()
   getMeetingTypeMock.mockReset()
   getMeetingTypeSlotsMock.mockReset()
@@ -179,6 +189,92 @@ describe('Переход к записи', () => {
       ).toBeTruthy()
     })
     expect(window.location.pathname).toBe('/')
+  })
+})
+
+describe('Восстановление гостевого приложения', () => {
+  beforeEach(() => {
+    getMeetingTypeSlotsMock.mockResolvedValue({
+      timeZone: 'Europe/Moscow',
+      window: {
+        startAt: '2027-01-01T00:00:00.000Z',
+        endAt: '2027-01-15T00:00:00.000Z',
+      },
+      days: [
+        {
+          date: '2027-01-01',
+          slots: [
+            {
+              startAt: '2027-01-01T09:00:00.000Z',
+              endAt: '2027-01-01T09:30:00.000Z',
+            },
+          ],
+        },
+      ],
+    })
+  })
+
+  async function openReview() {
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Выбрать время' }),
+    )
+    fireEvent.click(await screen.findByRole('button', { name: '12:00' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Далее' }))
+    fireEvent.change(screen.getByLabelText(/Имя/), {
+      target: { value: 'Ада' },
+    })
+    fireEvent.change(screen.getByLabelText(/Телефон/), {
+      target: { value: '+79991234567' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Далее' }))
+  }
+
+  it('после архивирования типа показывает объяснение в обновлённом каталоге', async () => {
+    createBookingMock.mockRejectedValue(
+      new OwnerApiError(
+        409,
+        'Этот тип встречи больше недоступен для записи',
+        [],
+        'MEETING_TYPE_UNAVAILABLE',
+      ),
+    )
+    render(<App />)
+    await openReview()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Подтвердить запись' }))
+
+    expect(
+      await screen.findByText(
+        'Этот тип встречи больше недоступен для записи. Выберите другой тип',
+      ),
+    ).toBeTruthy()
+    expect(
+      screen.getByRole('heading', { name: 'Календарь звонков' }),
+    ).toBeTruthy()
+    await waitFor(() => expect(getMeetingTypesMock).toHaveBeenCalledTimes(2))
+  })
+
+  it('после конфликта принудительно обновляет и каталог, и слоты', async () => {
+    createBookingMock.mockRejectedValue(
+      new OwnerApiError(
+        409,
+        'Выбранное время больше недоступно. Выберите другое',
+        [],
+        'SLOT_CONFLICT',
+      ),
+    )
+    render(<App />)
+    await openReview()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Подтвердить запись' }))
+
+    expect(
+      await screen.findByText(
+        'Выбранное время больше недоступно. Выберите другое',
+      ),
+    ).toBeTruthy()
+    await waitFor(() => expect(getMeetingTypesMock).toHaveBeenCalledTimes(2))
+    expect(getMeetingTypeSlotsMock).toHaveBeenCalledTimes(2)
   })
 })
 
