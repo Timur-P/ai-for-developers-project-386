@@ -1,24 +1,8 @@
-export interface MeetingType {
-  id: number
-  name: string
-  description: string
-  durationMinutes: number
-  hasAvailableSlots: boolean
-}
+import type { components } from './client/api'
 
-export const meetingTypes: MeetingType[] = [
-  {
-    id: 1,
-    name: 'Знакомство',
-    description: 'Обсудим вашу задачу и ответим на вопросы.',
-    durationMinutes: 30,
-    hasAvailableSlots: true,
-  },
-  {
-    id: 2,
-    name: 'Консультация',
-    description: 'Подробно разберём выбранную тему.',
-    durationMinutes: 60,
-    hasAvailableSlots: false,
-  },
-]
+export type MeetingType = components['schemas']['PublicMeetingType']
+export type OwnerMeetingType = components['schemas']['OwnerMeetingType']
+export type OwnerMeetingTypeInput =
+  components['schemas']['CreateOwnerMeetingType']
+export type OwnerMeetingTypeUpdate =
+  components['schemas']['UpdateOwnerMeetingType']

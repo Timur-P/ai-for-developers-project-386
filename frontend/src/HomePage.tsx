@@ -1,4 +1,5 @@
 import {
+  Alert,
   Button,
   Card,
   CardActions,
@@ -11,11 +12,13 @@ import type { MeetingType } from './meetingTypes'
 
 interface HomePageProps {
   meetingTypes: MeetingType[]
-  onSelectMeetingType: (id: number) => void
+  notice?: string
+  onSelectMeetingType: (id: string) => void
 }
 
 export default function HomePage({
   meetingTypes,
+  notice,
   onSelectMeetingType,
 }: HomePageProps) {
   return (
@@ -30,9 +33,14 @@ export default function HomePage({
       <Typography color="text.secondary">
         Доступны слоты на ближайшие 14 дней.
       </Typography>
+      {notice && (
+        <Alert severity="info" sx={{ mt: 3 }}>
+          {notice}
+        </Alert>
+      )}
       {meetingTypes.length === 0 ? (
         <Typography sx={{ mt: 4 }}>
-          Владелец пока не добавил типы встреч
+          Сейчас нет доступных типов встреч
         </Typography>
       ) : (
         <Stack component="section" spacing={2} sx={{ mt: 4 }}>

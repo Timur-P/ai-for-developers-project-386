@@ -14,7 +14,14 @@ export default defineConfig([
     'frontend/src/client/api.d.ts',
   ]),
   {
-    files: ['backend/**/*.ts', 'frontend/vite.config.ts', 'vitest.config.ts'],
+    files: [
+      'backend/**/*.ts',
+      'e2e/**/*.ts',
+      'frontend/vite.config.ts',
+      'playwright.config.ts',
+      'shared/**/*.{mjs,mts}',
+      'vitest.config.ts',
+    ],
     extends: [js.configs.recommended, tseslint.configs.recommended],
     languageOptions: {
       ecmaVersion: 2022,
