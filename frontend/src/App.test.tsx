@@ -5,19 +5,57 @@ import {
   screen,
   waitFor,
 } from '@testing-library/react'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import App from './App'
+import { getMeetingTypes } from './client'
+import type { MeetingType } from './meetingTypes'
+
+vi.mock('./client', () => ({
+  getMeetingTypes: vi.fn(),
+}))
+
+const getMeetingTypesMock = vi.mocked(getMeetingTypes)
+const firstMeetingTypeId = '00000000-0000-4000-8000-000000000001'
+const catalog: MeetingType[] = [
+  {
+    id: firstMeetingTypeId,
+    name: 'Знакомство',
+    description: 'Обсудим вашу задачу и ответим на вопросы.',
+    durationMinutes: 30,
+    createdAt: '2026-01-01T10:00:00.000Z',
+    hasAvailableSlots: true,
+  },
+]
+
+beforeEach(() => {
+  getMeetingTypesMock.mockResolvedValue(catalog)
+})
 
 afterEach(() => {
   cleanup()
+  getMeetingTypesMock.mockReset()
   window.history.replaceState({}, '', '/')
 })
 
-describe('Переход к записи', () => {
-  it('открывает заглушку записи для выбранного типа встречи', () => {
+describe('Гостевой каталог', () => {
+  it('показывает пустое состояние по ответу SDK-адаптера', async () => {
+    getMeetingTypesMock.mockResolvedValue([])
     render(<App />)
 
-    fireEvent.click(screen.getByRole('button', { name: 'Выбрать время' }))
+    expect(
+      await screen.findByText('Сейчас нет доступных типов встреч'),
+    ).toBeTruthy()
+    expect(getMeetingTypesMock).toHaveBeenCalledOnce()
+  })
+})
+
+describe('Переход к записи', () => {
+  it('открывает заглушку записи для выбранного типа встречи', async () => {
+    render(<App />)
+
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Выбрать время' }),
+    )
 
     expect(
       screen.getByRole('heading', { name: 'Запись: Знакомство' }),
@@ -26,12 +64,14 @@ describe('Переход к записи', () => {
       screen.getByText('Выбор свободного слота появится на следующем шаге.'),
     ).toBeTruthy()
     expect(window.location.pathname).toBe('/booking')
-    expect(window.location.search).toBe('?type=1')
+    expect(window.location.search).toBe(`?type=${firstMeetingTypeId}`)
   })
 
   it('возвращает на главную при переходе назад в браузере', async () => {
     render(<App />)
-    fireEvent.click(screen.getByRole('button', { name: 'Выбрать время' }))
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Выбрать время' }),
+    )
 
     window.history.back()
 

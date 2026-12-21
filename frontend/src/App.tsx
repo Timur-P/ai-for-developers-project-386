@@ -1,41 +1,84 @@
 import { useEffect, useState } from 'react'
+import { Container, Typography } from '@mui/material'
 import BookingPage from './BookingPage'
 import HomePage from './HomePage'
-import { meetingTypes } from './meetingTypes'
+import { getMeetingTypes } from './client'
+import type { MeetingType } from './meetingTypes'
 
-function getSelectedMeetingType() {
+function getSelectedMeetingTypeId() {
   if (window.location.pathname !== '/booking') {
     return undefined
   }
 
-  const id = Number(new URLSearchParams(window.location.search).get('type'))
-  return meetingTypes.find((meetingType) => meetingType.id === id)
+  return new URLSearchParams(window.location.search).get('type') ?? undefined
 }
 
 export default function App() {
-  const [selectedMeetingType, setSelectedMeetingType] = useState(
-    getSelectedMeetingType,
+  const [meetingTypes, setMeetingTypes] = useState<MeetingType[]>()
+  const [loadError, setLoadError] = useState(false)
+  const [selectedMeetingTypeId, setSelectedMeetingTypeId] = useState(
+    getSelectedMeetingTypeId,
   )
 
   useEffect(() => {
+    let active = true
+
+    getMeetingTypes()
+      .then((items) => {
+        if (active) {
+          setMeetingTypes(items)
+        }
+      })
+      .catch(() => {
+        if (active) {
+          setLoadError(true)
+        }
+      })
+
+    return () => {
+      active = false
+    }
+  }, [])
+
+  useEffect(() => {
     const syncWithLocation = () => {
-      setSelectedMeetingType(getSelectedMeetingType())
+      setSelectedMeetingTypeId(getSelectedMeetingTypeId())
     }
 
     window.addEventListener('popstate', syncWithLocation)
     return () => window.removeEventListener('popstate', syncWithLocation)
   }, [])
 
-  const selectMeetingType = (id: number) => {
-    const meetingType = meetingTypes.find((item) => item.id === id)
-
-    if (!meetingType) {
-      return
-    }
-
+  const selectMeetingType = (id: string) => {
     window.history.pushState({}, '', `/booking?type=${id}`)
-    setSelectedMeetingType(meetingType)
+    setSelectedMeetingTypeId(id)
   }
+
+  if (loadError) {
+    return (
+      <Container component="main" maxWidth="md" sx={{ py: 6 }}>
+        <Typography component="h1" variant="h3" gutterBottom>
+          Календарь звонков
+        </Typography>
+        <Typography>Не удалось загрузить типы встреч</Typography>
+      </Container>
+    )
+  }
+
+  if (!meetingTypes) {
+    return (
+      <Container component="main" maxWidth="md" sx={{ py: 6 }}>
+        <Typography component="h1" variant="h3" gutterBottom>
+          Календарь звонков
+        </Typography>
+        <Typography>Загрузка типов встреч…</Typography>
+      </Container>
+    )
+  }
+
+  const selectedMeetingType = meetingTypes.find(
+    (meetingType) => meetingType.id === selectedMeetingTypeId,
+  )
 
   if (selectedMeetingType) {
     return <BookingPage meetingType={selectedMeetingType} />

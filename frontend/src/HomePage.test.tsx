@@ -5,17 +5,19 @@ import type { MeetingType } from './meetingTypes'
 
 const meetingTypes: MeetingType[] = [
   {
-    id: 1,
+    id: '00000000-0000-4000-8000-000000000001',
     name: 'Знакомство',
     description: 'Обсудим вашу задачу и ответим на вопросы.',
     durationMinutes: 30,
+    createdAt: '2026-01-01T10:00:00.000Z',
     hasAvailableSlots: true,
   },
   {
-    id: 2,
+    id: '00000000-0000-4000-8000-000000000002',
     name: 'Консультация',
     description: 'Подробно разберём выбранную тему.',
     durationMinutes: 60,
+    createdAt: '2026-01-02T10:00:00.000Z',
     hasAvailableSlots: false,
   },
 ]
@@ -48,9 +50,7 @@ describe('Главная страница', () => {
   it('сообщает гостю о пустом каталоге', () => {
     renderHomePage()
 
-    expect(
-      screen.getByText('Владелец пока не добавил типы встреч'),
-    ).toBeTruthy()
+    expect(screen.getByText('Сейчас нет доступных типов встреч')).toBeTruthy()
   })
 
   it('предлагает выбрать время только для типа встречи со свободными слотами', () => {

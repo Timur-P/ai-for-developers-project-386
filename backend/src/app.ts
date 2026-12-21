@@ -3,10 +3,21 @@ import cors from '@fastify/cors'
 import staticPlugin from '@fastify/static'
 import { existsSync } from 'node:fs'
 import path from 'node:path'
+import { openDatabase } from './database.js'
 import { healthRoutes } from './routes/health.js'
+import { meetingTypeRoutes } from './routes/meetingTypes.js'
 
-export async function buildApp() {
-  const app = Fastify({ logger: true })
+interface BuildAppOptions {
+  databasePath?: string
+  logger?: boolean
+}
+
+export async function buildApp(options: BuildAppOptions = {}) {
+  const app = Fastify({ logger: options.logger ?? true })
+  const database = openDatabase(options.databasePath)
+  app.addHook('onClose', async () => {
+    database.close()
+  })
 
   const frontendDist =
     process.env.FRONTEND_DIST ??
@@ -19,6 +30,7 @@ export async function buildApp() {
     app.register(staticPlugin, { root: frontendDist, prefix: '/' })
   }
   app.register(healthRoutes)
+  app.register(meetingTypeRoutes, database)
 
   await app.ready()
   return app
