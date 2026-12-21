@@ -34,17 +34,18 @@ Single-context layout with a root `GLOSSARY.md` and `docs/adr/`. See `docs/agent
 - `npm run typecheck` — проверка чистой генерации OpenAPI/SDK и типов frontend/backend через `tsc`.
 - `npm run test` — Vitest для frontend и backend; unit, repository, API и jsdom UI-тесты.
 - `npm run test:e2e` — production-сборка и Playwright Chromium против настоящего backend с изолированными портами и файловой SQLite; требуется `npx playwright install chromium` после установки зависимостей.
+- `npm run test:docker` — сборка production-образа, HTTP health/homepage, создание данных через owner API, restart с тем же временным volume, проверка сохранности и полный cleanup.
 - `npm run check` — строго последовательный запуск `lint -> typecheck -> test`; любая ошибка завершает команду с ненулевым кодом.
 
 ### Backend
 - `npm run dev -w backend` — запуск с перезагрузкой через `tsx watch`.
-- `npm run build -w backend` — компиляция TypeScript в `backend/dist/`.
+- `npm run build -w backend` — очистка `backend/dist/`, компиляция TypeScript и копирование миграций в `backend/dist/`.
 - `npm run start -w backend` — запуск собранного `dist/server.js`.
 - `npm run typecheck -w backend` — проверка типов без генерации JS.
 - Healthcheck: `GET http://localhost:3000/health` → `200 {"status":"ok"}`.
 
 ## CI
-- `.github/workflows/check.yml` запускает `npm run check` и `npm run test:e2e` на Node.js 22.20.0 для pull request и push в `main`, предварительно устанавливая Playwright Chromium.
+- `.github/workflows/check.yml` последовательно запускает `npm run build`, `npm run check`, `npm run test:race`, `npm run test:e2e` и `npm run test:docker` на Node.js 22.20.0 для pull request и push в `main`, предварительно устанавливая Playwright Chromium. Retry отключены, браузерные артефакты загружаются при падении.
 - `.github/workflows/hexlet-check.yml` запускается на каждый push/tag и вызывает `hexlet/project-action@release` с секретом `HEXLET_ID`. Не удалять и не редактировать.
 
 ## Правила для агента
