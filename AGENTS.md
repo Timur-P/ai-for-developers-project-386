@@ -45,6 +45,7 @@ Single-context layout with a root `GLOSSARY.md` and `docs/adr/`. See `docs/agent
 
 ## Правила для агента
 - Все коммиты оформляются по Conventional Commits (`feat:`, `fix:`, `chore:`, `docs:` и т.д.). Пример: `feat: add booking form`.
+- Каждый коммит реализации ссылается на тикет, который закрывает, в формате Conventional Commits. Пример: `feat: запись на свободный слот (#12)`.
 - Не менять имя репозитория и путь к workflow Хекслета.
 - Любые изменения проверять сборкой (`npm run build`) перед коммитом.
 - Не добавлять тяжёлые зависимости без явной необходимости; Material UI (MUI) — единственный UI-кит.
