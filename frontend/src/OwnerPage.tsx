@@ -9,6 +9,7 @@ import {
 } from './client'
 import OwnerMeetingTypesPage from './OwnerMeetingTypesPage'
 import OwnerMeetingTypeForm from './OwnerMeetingTypeForm'
+import OwnerMeetingTypeEditForm from './OwnerMeetingTypeEditForm'
 import OwnerPasswordForm from './OwnerPasswordForm'
 import { navigate } from './navigation'
 
@@ -72,6 +73,17 @@ export default function OwnerPage() {
   }
   if (window.location.pathname === '/owner/meeting-types/new') {
     return <OwnerMeetingTypeForm csrfToken={session.csrfToken} />
+  }
+  const editMeetingTypeMatch = window.location.pathname.match(
+    /^\/owner\/meeting-types\/([^/]+)\/edit$/,
+  )
+  if (editMeetingTypeMatch) {
+    return (
+      <OwnerMeetingTypeEditForm
+        meetingTypeId={decodeURIComponent(editMeetingTypeMatch[1])}
+        csrfToken={session.csrfToken}
+      />
+    )
   }
 
   return (

@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { Button, Container, Stack, TextField, Typography } from '@mui/material'
 import { createOwnerMeetingType, OwnerApiError } from './client'
+import { validateMeetingTypeForm } from './meetingTypeForm'
 import { navigate } from './navigation'
 
 interface OwnerMeetingTypeFormProps {
@@ -19,42 +20,18 @@ export default function OwnerMeetingTypeForm({
 
   const submit = async (event: FormEvent) => {
     event.preventDefault()
-    const trimmedName = name.trim()
-    const trimmedDescription = description.trim()
-    const numericDuration = Number(durationMinutes)
-    const nextFieldErrors: Record<string, string> = {}
-    if ([...trimmedName].length < 1 || [...trimmedName].length > 100) {
-      nextFieldErrors.name = 'Введите название длиной от 1 до 100 символов'
-    }
-    if (
-      [...trimmedDescription].length < 1 ||
-      [...trimmedDescription].length > 2000
-    ) {
-      nextFieldErrors.description =
-        'Введите описание длиной от 1 до 2000 символов'
-    }
-    if (
-      !Number.isInteger(numericDuration) ||
-      numericDuration < 5 ||
-      numericDuration > 480
-    ) {
-      nextFieldErrors.durationMinutes =
-        'Введите целую длительность от 5 до 480 минут'
-    }
+    const { values, fieldErrors: nextFieldErrors } = validateMeetingTypeForm(
+      name,
+      description,
+      durationMinutes,
+    )
     setFieldErrors(nextFieldErrors)
     if (Object.keys(nextFieldErrors).length > 0) return
 
     setSubmitting(true)
     setError(undefined)
     try {
-      await createOwnerMeetingType(
-        {
-          name: trimmedName,
-          description: trimmedDescription,
-          durationMinutes: numericDuration,
-        },
-        csrfToken,
-      )
+      await createOwnerMeetingType(values, csrfToken)
       navigate('/owner/meeting-types')
     } catch (reason: unknown) {
       if (reason instanceof OwnerApiError && reason.status === 401) {
