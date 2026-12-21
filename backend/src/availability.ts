@@ -1,6 +1,15 @@
 import { randomUUID } from 'node:crypto'
 import type { DatabaseSync } from 'node:sqlite'
 
+interface UnavailabilityPeriodInput {
+  startAt: string
+  endAt: string
+}
+
+interface UnavailabilityPeriod extends UnavailabilityPeriodInput {
+  id: string
+}
+
 export interface AvailabilityInput {
   timeZone: string
   weeklyWorkingHours: {
@@ -8,7 +17,7 @@ export interface AvailabilityInput {
     startMinute: number
     endMinute: number
   }[]
-  unavailabilityPeriods: []
+  unavailabilityPeriods: UnavailabilityPeriodInput[]
 }
 
 export interface Availability {
@@ -19,7 +28,7 @@ export interface Availability {
     startMinute: number
     endMinute: number
   }[]
-  unavailabilityPeriods: []
+  unavailabilityPeriods: UnavailabilityPeriod[]
 }
 
 interface WeeklyWorkingHoursRow {
@@ -27,6 +36,12 @@ interface WeeklyWorkingHoursRow {
   weekday: number
   start_minute: number
   end_minute: number
+}
+
+interface UnavailabilityPeriodRow {
+  id: string
+  starts_at: number
+  ends_at: number
 }
 
 export function readAvailability(database: DatabaseSync): Availability {
@@ -41,6 +56,14 @@ export function readAvailability(database: DatabaseSync): Availability {
     )
     .all() as unknown as WeeklyWorkingHoursRow[]
 
+  const unavailabilityPeriods = database
+    .prepare(
+      `SELECT id, starts_at, ends_at
+       FROM unavailability_periods
+       ORDER BY starts_at, ends_at, id`,
+    )
+    .all() as unknown as UnavailabilityPeriodRow[]
+
   return {
     timeZone: settings.time_zone,
     weeklyWorkingHours: weeklyWorkingHours.map((interval) => ({
@@ -49,7 +72,11 @@ export function readAvailability(database: DatabaseSync): Availability {
       startMinute: interval.start_minute,
       endMinute: interval.end_minute,
     })),
-    unavailabilityPeriods: [],
+    unavailabilityPeriods: unavailabilityPeriods.map((period) => ({
+      id: period.id,
+      startAt: new Date(period.starts_at).toISOString(),
+      endAt: new Date(period.ends_at).toISOString(),
+    })),
   }
 }
 
@@ -111,13 +138,36 @@ export function validateAvailability(input: AvailabilityInput) {
     }
   }
 
-  if (input.unavailabilityPeriods.length > 0) {
-    fieldErrors.push({
-      field: 'unavailabilityPeriods',
-      message: 'Разовые периоды недоступности пока не поддерживаются',
-    })
-  }
+  input.unavailabilityPeriods.forEach((period, index) => {
+    const startAt = parseUtcDateTime(period.startAt)
+    const endAt = parseUtcDateTime(period.endAt)
+    if (startAt === undefined) {
+      fieldErrors.push({
+        field: `unavailabilityPeriods.${index}.startAt`,
+        message: 'Укажите момент в UTC в формате RFC 3339 с миллисекундами',
+      })
+    }
+    if (endAt === undefined) {
+      fieldErrors.push({
+        field: `unavailabilityPeriods.${index}.endAt`,
+        message: 'Укажите момент в UTC в формате RFC 3339 с миллисекундами',
+      })
+    }
+    if (startAt !== undefined && endAt !== undefined && startAt >= endAt) {
+      fieldErrors.push({
+        field: `unavailabilityPeriods.${index}.endAt`,
+        message: 'Начало должно быть раньше окончания в UTC',
+      })
+    }
+  })
+
   return fieldErrors
+}
+
+function parseUtcDateTime(value: string) {
+  const timestamp = Date.parse(value)
+  if (!Number.isFinite(timestamp)) return undefined
+  return new Date(timestamp).toISOString() === value ? timestamp : undefined
 }
 
 export function replaceAvailability(
@@ -144,6 +194,18 @@ export function replaceAvailability(
         interval.weekday,
         interval.startMinute,
         interval.endMinute,
+      )
+    }
+    database.prepare('DELETE FROM unavailability_periods').run()
+    const insertPeriod = database.prepare(
+      `INSERT INTO unavailability_periods (id, starts_at, ends_at)
+       VALUES (?, ?, ?)`,
+    )
+    for (const period of input.unavailabilityPeriods) {
+      insertPeriod.run(
+        randomUUID(),
+        Date.parse(period.startAt),
+        Date.parse(period.endAt),
       )
     }
     database.exec('COMMIT')

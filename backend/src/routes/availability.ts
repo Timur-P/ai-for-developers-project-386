@@ -38,7 +38,18 @@ export async function availabilityRoutes(
                 additionalProperties: false,
               },
             },
-            unavailabilityPeriods: { type: 'array', items: { type: 'object' } },
+            unavailabilityPeriods: {
+              type: 'array',
+              items: {
+                type: 'object',
+                properties: {
+                  startAt: { type: 'string' },
+                  endAt: { type: 'string' },
+                },
+                required: ['startAt', 'endAt'],
+                additionalProperties: false,
+              },
+            },
           },
           required: ['timeZone', 'weeklyWorkingHours', 'unavailabilityPeriods'],
           additionalProperties: false,

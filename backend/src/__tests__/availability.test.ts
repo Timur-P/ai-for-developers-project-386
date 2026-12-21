@@ -232,7 +232,7 @@ describe('PUT /api/owner/availability', () => {
     })
   })
 
-  it('заменяет существующее расписание пустым массивом', async () => {
+  it('заменяет существующее расписание и периоды пустыми массивами', async () => {
     const { app, cookie, csrfToken } = await authenticatedOwner()
     const request = {
       method: 'PUT',
@@ -244,7 +244,12 @@ describe('PUT /api/owner/availability', () => {
       payload: {
         timeZone: 'Europe/Moscow',
         weeklyWorkingHours: [{ weekday: 1, startMinute: 540, endMinute: 1080 }],
-        unavailabilityPeriods: [],
+        unavailabilityPeriods: [
+          {
+            startAt: '2027-01-01T09:00:00.000Z',
+            endAt: '2027-01-01T10:00:00.000Z',
+          },
+        ],
       },
     })
     expect(initial.statusCode).toBe(200)
@@ -266,7 +271,7 @@ describe('PUT /api/owner/availability', () => {
     })
   })
 
-  it('не принимает разовые периоды до реализации их задачи', async () => {
+  it('сохраняет пересекающиеся периоды без объединения и возвращает серверные ID', async () => {
     const { app, cookie, csrfToken } = await authenticatedOwner()
 
     const response = await app.inject({
@@ -275,8 +280,12 @@ describe('PUT /api/owner/availability', () => {
       headers: { cookie, origin, 'x-csrf-token': csrfToken },
       payload: {
         timeZone: 'UTC',
-        weeklyWorkingHours: [],
+        weeklyWorkingHours: [{ weekday: 4, startMinute: 540, endMinute: 660 }],
         unavailabilityPeriods: [
+          {
+            startAt: '2027-01-01T09:30:00.000Z',
+            endAt: '2027-01-01T11:00:00.000Z',
+          },
           {
             startAt: '2027-01-01T09:00:00.000Z',
             endAt: '2027-01-01T10:00:00.000Z',
@@ -285,14 +294,99 @@ describe('PUT /api/owner/availability', () => {
       },
     })
 
-    expect(response.statusCode).toBe(422)
-    expect(response.json().error).toMatchObject({
-      code: 'VALIDATION_ERROR',
-      fieldErrors: [
-        { field: 'unavailabilityPeriods', message: expect.any(String) },
+    expect(response.statusCode).toBe(200)
+    expect(response.json()).toEqual({
+      timeZone: 'UTC',
+      weeklyWorkingHours: [
+        {
+          id: expect.stringMatching(
+            /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/,
+          ),
+          weekday: 4,
+          startMinute: 540,
+          endMinute: 660,
+        },
+      ],
+      unavailabilityPeriods: [
+        {
+          id: expect.stringMatching(
+            /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/,
+          ),
+          startAt: '2027-01-01T09:00:00.000Z',
+          endAt: '2027-01-01T10:00:00.000Z',
+        },
+        {
+          id: expect.stringMatching(
+            /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/,
+          ),
+          startAt: '2027-01-01T09:30:00.000Z',
+          endAt: '2027-01-01T11:00:00.000Z',
+        },
       ],
     })
+
+    const reread = await app.inject({
+      method: 'GET',
+      url: '/api/owner/availability',
+      headers: { cookie },
+    })
+    expect(reread.json()).toEqual(response.json())
   })
+
+  it.each([
+    {
+      name: 'нулевую длительность',
+      startAt: '2027-01-01T09:00:00.000Z',
+      endAt: '2027-01-01T09:00:00.000Z',
+      field: 'unavailabilityPeriods.0.endAt',
+    },
+    {
+      name: 'обратный порядок UTC',
+      startAt: '2027-01-01T10:00:00.000Z',
+      endAt: '2027-01-01T09:00:00.000Z',
+      field: 'unavailabilityPeriods.0.endAt',
+    },
+    {
+      name: 'смещение вместо UTC',
+      startAt: '2027-01-01T09:00:00.000+03:00',
+      endAt: '2027-01-01T10:00:00.000Z',
+      field: 'unavailabilityPeriods.0.startAt',
+    },
+    {
+      name: 'отсутствие миллисекунд',
+      startAt: '2027-01-01T09:00:00Z',
+      endAt: '2027-01-01T10:00:00.000Z',
+      field: 'unavailabilityPeriods.0.startAt',
+    },
+    {
+      name: 'несуществующую календарную дату',
+      startAt: '2027-02-30T09:00:00.000Z',
+      endAt: '2027-03-01T10:00:00.000Z',
+      field: 'unavailabilityPeriods.0.startAt',
+    },
+  ])(
+    'отклоняет $name у периода недоступности',
+    async ({ startAt, endAt, field }) => {
+      const { app, cookie, csrfToken } = await authenticatedOwner()
+
+      const response = await app.inject({
+        method: 'PUT',
+        url: '/api/owner/availability',
+        headers: { cookie, origin, 'x-csrf-token': csrfToken },
+        payload: {
+          timeZone: 'UTC',
+          weeklyWorkingHours: [],
+          unavailabilityPeriods: [{ startAt, endAt }],
+        },
+      })
+
+      expect(response.statusCode).toBe(422)
+      expect(response.json().error).toMatchObject({
+        code: 'VALIDATION_ERROR',
+        fieldErrors: [{ field, message: expect.any(String) }],
+      })
+    },
+  )
 })
 
 describe('Защита availability owner-маршрутов', () => {

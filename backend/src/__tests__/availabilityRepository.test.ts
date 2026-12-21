@@ -27,18 +27,23 @@ const initial: AvailabilityInput = {
     { weekday: 1, startMinute: 540, endMinute: 720 },
     { weekday: 1, startMinute: 780, endMinute: 1080 },
   ],
-  unavailabilityPeriods: [],
+  unavailabilityPeriods: [
+    {
+      startAt: '2027-01-01T09:00:00.000Z',
+      endAt: '2027-01-01T10:00:00.000Z',
+    },
+  ],
 }
 
 describe('Availability repository', () => {
-  it('откатывает зону и всё расписание при сбое полной замены', () => {
+  it('откатывает зону, расписание и недоступность при сбое полной замены', () => {
     const database = openDatabase(databasePath)
     replaceAvailability(database, initial, 1000)
     const before = readAvailability(database)
     database.exec(`
-      CREATE TRIGGER reject_second_weekly_interval
-      BEFORE INSERT ON weekly_working_hours
-      WHEN (SELECT COUNT(*) FROM weekly_working_hours) >= 1
+      CREATE TRIGGER reject_second_unavailability_period
+      BEFORE INSERT ON unavailability_periods
+      WHEN (SELECT COUNT(*) FROM unavailability_periods) >= 1
       BEGIN
         SELECT RAISE(ABORT, 'forced availability failure');
       END;
@@ -53,7 +58,16 @@ describe('Availability repository', () => {
             { weekday: 2, startMinute: 0, endMinute: 600 },
             { weekday: 2, startMinute: 600, endMinute: 1440 },
           ],
-          unavailabilityPeriods: [],
+          unavailabilityPeriods: [
+            {
+              startAt: '2027-02-01T09:00:00.000Z',
+              endAt: '2027-02-01T10:00:00.000Z',
+            },
+            {
+              startAt: '2027-02-01T09:30:00.000Z',
+              endAt: '2027-02-01T11:00:00.000Z',
+            },
+          ],
         },
         2000,
       ),
