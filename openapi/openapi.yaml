@@ -11,10 +11,69 @@ paths:
       responses:
         '200':
           description: The request has succeeded.
+          headers:
+            Cache-Control:
+              required: true
+              schema:
+                type: string
+                enum:
+                  - no-store
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/MeetingTypeCollection'
+        '400':
+          description: The server could not understand the request due to invalid syntax.
+          headers:
+            Cache-Control:
+              required: true
+              schema:
+                type: string
+                enum:
+                  - no-store
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '413':
+          description: Client error
+          headers:
+            Cache-Control:
+              required: true
+              schema:
+                type: string
+                enum:
+                  - no-store
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '415':
+          description: Client error
+          headers:
+            Cache-Control:
+              required: true
+              schema:
+                type: string
+                enum:
+                  - no-store
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Server error
+          headers:
+            Cache-Control:
+              required: true
+              schema:
+                type: string
+                enum:
+                  - no-store
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
   /health:
     get:
       operationId: health
@@ -26,8 +85,74 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Health'
+        '500':
+          description: Server error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
 components:
   schemas:
+    ErrorCode:
+      type: string
+      enum:
+        - MALFORMED_JSON
+        - INVALID_REQUEST
+        - INVALID_CREDENTIALS
+        - UNAUTHENTICATED
+        - CSRF_INVALID
+        - INVALID_CURRENT_PASSWORD
+        - MEETING_TYPE_NOT_FOUND
+        - CONFIRMATION_NOT_FOUND
+        - NOT_FOUND
+        - MEETING_TYPE_UNAVAILABLE
+        - MEETING_TYPE_CHANGED
+        - SLOT_CONFLICT
+        - SLOT_UNAVAILABLE
+        - IDEMPOTENCY_KEY_CONFLICT
+        - MEETING_TYPE_HAS_BOOKINGS
+        - VALIDATION_ERROR
+        - SLOT_INVALID
+        - INVALID_CURSOR
+        - PAYLOAD_TOO_LARGE
+        - UNSUPPORTED_MEDIA_TYPE
+        - RATE_LIMITED
+        - INTERNAL_ERROR
+        - TEMPORARY_UNAVAILABLE
+    ErrorDetails:
+      type: object
+      required:
+        - code
+        - message
+      properties:
+        code:
+          $ref: '#/components/schemas/ErrorCode'
+        message:
+          type: string
+          minLength: 1
+        fieldErrors:
+          type: array
+          items:
+            $ref: '#/components/schemas/FieldError'
+    ErrorResponse:
+      type: object
+      required:
+        - error
+      properties:
+        error:
+          $ref: '#/components/schemas/ErrorDetails'
+    FieldError:
+      type: object
+      required:
+        - field
+        - message
+      properties:
+        field:
+          type: string
+          minLength: 1
+        message:
+          type: string
+          minLength: 1
     Health:
       type: object
       required:

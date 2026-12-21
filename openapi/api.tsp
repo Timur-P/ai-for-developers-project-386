@@ -11,6 +11,63 @@ model Health {
   status: string;
 }
 
+enum ErrorCode {
+  MALFORMED_JSON,
+  INVALID_REQUEST,
+  INVALID_CREDENTIALS,
+  UNAUTHENTICATED,
+  CSRF_INVALID,
+  INVALID_CURRENT_PASSWORD,
+  MEETING_TYPE_NOT_FOUND,
+  CONFIRMATION_NOT_FOUND,
+  NOT_FOUND,
+  MEETING_TYPE_UNAVAILABLE,
+  MEETING_TYPE_CHANGED,
+  SLOT_CONFLICT,
+  SLOT_UNAVAILABLE,
+  IDEMPOTENCY_KEY_CONFLICT,
+  MEETING_TYPE_HAS_BOOKINGS,
+  VALIDATION_ERROR,
+  SLOT_INVALID,
+  INVALID_CURSOR,
+  PAYLOAD_TOO_LARGE,
+  UNSUPPORTED_MEDIA_TYPE,
+  RATE_LIMITED,
+  INTERNAL_ERROR,
+  TEMPORARY_UNAVAILABLE,
+}
+
+model FieldError {
+  @minLength(1)
+  field: string;
+
+  @minLength(1)
+  message: string;
+}
+
+model ErrorDetails {
+  code: ErrorCode;
+
+  @minLength(1)
+  message: string;
+
+  fieldErrors?: FieldError[];
+}
+
+model ErrorResponse {
+  error: ErrorDetails;
+}
+
+model HealthResponse {
+  @statusCode statusCode: 200;
+  @body body: Health;
+}
+
+model HealthErrorResponse {
+  @statusCode statusCode: 500;
+  @body body: ErrorResponse;
+}
+
 model PublicMeetingType {
   @format("uuid")
   id: string;
@@ -35,10 +92,45 @@ model MeetingTypeCollection {
   items: PublicMeetingType[];
 }
 
+model MeetingTypeCollectionResponse {
+  @statusCode statusCode: 200;
+  @header("Cache-Control") cacheControl: "no-store";
+  @body body: MeetingTypeCollection;
+}
+
+model BadRequestResponse {
+  @statusCode statusCode: 400;
+  @header("Cache-Control") cacheControl: "no-store";
+  @body body: ErrorResponse;
+}
+
+model PayloadTooLargeResponse {
+  @statusCode statusCode: 413;
+  @header("Cache-Control") cacheControl: "no-store";
+  @body body: ErrorResponse;
+}
+
+model UnsupportedMediaTypeResponse {
+  @statusCode statusCode: 415;
+  @header("Cache-Control") cacheControl: "no-store";
+  @body body: ErrorResponse;
+}
+
+model InternalErrorResponse {
+  @statusCode statusCode: 500;
+  @header("Cache-Control") cacheControl: "no-store";
+  @body body: ErrorResponse;
+}
+
 @get
 @route("/health")
-op health(): Health;
+op health(): HealthResponse | HealthErrorResponse;
 
 @get
 @route("/api/meeting-types")
-op listMeetingTypes(): MeetingTypeCollection;
+op listMeetingTypes():
+  | MeetingTypeCollectionResponse
+  | BadRequestResponse
+  | PayloadTooLargeResponse
+  | UnsupportedMediaTypeResponse
+  | InternalErrorResponse;

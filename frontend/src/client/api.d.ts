@@ -40,6 +40,20 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** @enum {string} */
+        ErrorCode: "MALFORMED_JSON" | "INVALID_REQUEST" | "INVALID_CREDENTIALS" | "UNAUTHENTICATED" | "CSRF_INVALID" | "INVALID_CURRENT_PASSWORD" | "MEETING_TYPE_NOT_FOUND" | "CONFIRMATION_NOT_FOUND" | "NOT_FOUND" | "MEETING_TYPE_UNAVAILABLE" | "MEETING_TYPE_CHANGED" | "SLOT_CONFLICT" | "SLOT_UNAVAILABLE" | "IDEMPOTENCY_KEY_CONFLICT" | "MEETING_TYPE_HAS_BOOKINGS" | "VALIDATION_ERROR" | "SLOT_INVALID" | "INVALID_CURSOR" | "PAYLOAD_TOO_LARGE" | "UNSUPPORTED_MEDIA_TYPE" | "RATE_LIMITED" | "INTERNAL_ERROR" | "TEMPORARY_UNAVAILABLE";
+        ErrorDetails: {
+            code: components["schemas"]["ErrorCode"];
+            message: string;
+            fieldErrors?: components["schemas"]["FieldError"][];
+        };
+        ErrorResponse: {
+            error: components["schemas"]["ErrorDetails"];
+        };
+        FieldError: {
+            field: string;
+            message: string;
+        };
         Health: {
             status: string;
         };
@@ -78,10 +92,51 @@ export interface operations {
             /** @description The request has succeeded. */
             200: {
                 headers: {
+                    "Cache-Control": "no-store";
                     [name: string]: unknown;
                 };
                 content: {
                     "application/json": components["schemas"]["MeetingTypeCollection"];
+                };
+            };
+            /** @description The server could not understand the request due to invalid syntax. */
+            400: {
+                headers: {
+                    "Cache-Control": "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Client error */
+            413: {
+                headers: {
+                    "Cache-Control": "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Client error */
+            415: {
+                headers: {
+                    "Cache-Control": "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Server error */
+            500: {
+                headers: {
+                    "Cache-Control": "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
         };
@@ -102,6 +157,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Health"];
+                };
+            };
+            /** @description Server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
         };

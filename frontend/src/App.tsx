@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Container, Typography } from '@mui/material'
+import { Button, Container, Typography } from '@mui/material'
 import BookingPage from './BookingPage'
 import HomePage from './HomePage'
 import { getMeetingTypes } from './client'
@@ -16,6 +16,7 @@ function getSelectedMeetingTypeId() {
 export default function App() {
   const [meetingTypes, setMeetingTypes] = useState<MeetingType[]>()
   const [loadError, setLoadError] = useState(false)
+  const [loadAttempt, setLoadAttempt] = useState(0)
   const [selectedMeetingTypeId, setSelectedMeetingTypeId] = useState(
     getSelectedMeetingTypeId,
   )
@@ -38,7 +39,7 @@ export default function App() {
     return () => {
       active = false
     }
-  }, [])
+  }, [loadAttempt])
 
   useEffect(() => {
     const syncWithLocation = () => {
@@ -48,6 +49,12 @@ export default function App() {
     window.addEventListener('popstate', syncWithLocation)
     return () => window.removeEventListener('popstate', syncWithLocation)
   }, [])
+
+  const retryLoad = () => {
+    setMeetingTypes(undefined)
+    setLoadError(false)
+    setLoadAttempt((attempt) => attempt + 1)
+  }
 
   const selectMeetingType = (id: string) => {
     window.history.pushState({}, '', `/booking?type=${id}`)
@@ -60,7 +67,10 @@ export default function App() {
         <Typography component="h1" variant="h3" gutterBottom>
           Календарь звонков
         </Typography>
-        <Typography>Не удалось загрузить типы встреч</Typography>
+        <Typography role="alert">Не удалось загрузить типы встреч</Typography>
+        <Button variant="outlined" onClick={retryLoad} sx={{ mt: 2 }}>
+          Повторить
+        </Button>
       </Container>
     )
   }

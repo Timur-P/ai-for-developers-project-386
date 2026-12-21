@@ -1,20 +1,28 @@
 import Fastify from 'fastify'
+import type { FastifyInstance } from 'fastify'
 import cors from '@fastify/cors'
 import staticPlugin from '@fastify/static'
 import { existsSync } from 'node:fs'
 import path from 'node:path'
 import { openDatabase } from './database.js'
+import { registerApiContract } from './apiContract.js'
 import { healthRoutes } from './routes/health.js'
 import { meetingTypeRoutes } from './routes/meetingTypes.js'
 
 interface BuildAppOptions {
   databasePath?: string
   logger?: boolean
+  registerRoutes?: (app: FastifyInstance) => void
 }
 
 export async function buildApp(options: BuildAppOptions = {}) {
-  const app = Fastify({ logger: options.logger ?? true })
+  const app = Fastify({
+    logger: options.logger ?? true,
+    bodyLimit: 64 * 1024,
+    ajv: { customOptions: { removeAdditional: false } },
+  })
   const database = openDatabase(options.databasePath)
+  registerApiContract(app)
   app.addHook('onClose', async () => {
     database.close()
   })
@@ -31,6 +39,7 @@ export async function buildApp(options: BuildAppOptions = {}) {
   }
   app.register(healthRoutes)
   app.register(meetingTypeRoutes, database)
+  options.registerRoutes?.(app)
 
   await app.ready()
   return app
