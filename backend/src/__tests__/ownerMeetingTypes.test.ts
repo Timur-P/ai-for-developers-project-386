@@ -895,3 +895,310 @@ describe('Ошибки archive и restore', () => {
     }
   })
 })
+
+describe('DELETE /api/owner/meeting-types/{id}', () => {
+  it('безвозвратно удаляет неиспользованный тип и не связывает старую ссылку с новым ресурсом', async () => {
+    const app = await createApp()
+    const auth = await authenticate(app)
+    const input = {
+      name: 'Ошибочный тип',
+      description: 'Этот тип создали по ошибке',
+      durationMinutes: 30,
+    }
+    const create = () =>
+      app.inject({
+        method: 'POST',
+        url: '/api/owner/meeting-types',
+        headers: {
+          cookie: auth.cookie,
+          origin,
+          'x-csrf-token': auth.csrfToken,
+        },
+        payload: input,
+      })
+    const created = await create()
+    expect(created.statusCode).toBe(201)
+    const original = created.json()
+    const oldUrl = `/api/meeting-types/${original.id}`
+    expect((await app.inject({ method: 'GET', url: oldUrl })).statusCode).toBe(
+      200,
+    )
+
+    const deleted = await app.inject({
+      method: 'DELETE',
+      url: `/api/owner/meeting-types/${original.id}`,
+      headers: {
+        cookie: auth.cookie,
+        origin,
+        'x-csrf-token': auth.csrfToken,
+      },
+    })
+
+    expect(deleted.statusCode).toBe(204)
+    expect(deleted.body).toBe('')
+    expect(deleted.headers['cache-control']).toBe('no-store')
+    for (const url of [
+      `/api/meeting-types/${original.id}`,
+      `/api/owner/meeting-types/${original.id}`,
+    ]) {
+      const response = await app.inject({
+        method: 'GET',
+        url,
+        headers: { cookie: auth.cookie },
+      })
+      expect(response.statusCode).toBe(404)
+      expect(response.json().error.code).toBe('MEETING_TYPE_NOT_FOUND')
+    }
+
+    now = initialNow + 1000
+    const recreated = await create()
+    expect(recreated.statusCode).toBe(201)
+    expect(recreated.json().id).not.toBe(original.id)
+    expect(recreated.json().createdAt).toBe('2026-01-01T00:00:01.000Z')
+    expect(recreated.json().createdAt).not.toBe(original.createdAt)
+
+    const oldLink = await app.inject({ method: 'GET', url: oldUrl })
+    expect(oldLink.statusCode).toBe(404)
+    expect(oldLink.json().error.code).toBe('MEETING_TYPE_NOT_FOUND')
+    const newLink = await app.inject({
+      method: 'GET',
+      url: `/api/meeting-types/${recreated.json().id}`,
+    })
+    expect(newLink.statusCode).toBe(200)
+    expect(newLink.json().id).toBe(recreated.json().id)
+  })
+
+  it('сохраняет снимок и историю после редактирования, архивирования, восстановления и отклонённого удаления', async () => {
+    const app = await createApp()
+    const auth = await authenticate(app)
+    const ownerHeaders = {
+      cookie: auth.cookie,
+      origin,
+      'x-csrf-token': auth.csrfToken,
+    }
+    const created = await app.inject({
+      method: 'POST',
+      url: '/api/owner/meeting-types',
+      headers: ownerHeaders,
+      payload: {
+        name: 'Исходное название',
+        description: 'Исходное описание',
+        durationMinutes: 30,
+      },
+    })
+    const meetingType = created.json()
+    const availability = await app.inject({
+      method: 'PUT',
+      url: '/api/owner/availability',
+      headers: ownerHeaders,
+      payload: {
+        timeZone: 'UTC',
+        weeklyWorkingHours: [{ weekday: 4, startMinute: 540, endMinute: 720 }],
+        unavailabilityPeriods: [],
+      },
+    })
+    expect(availability.statusCode).toBe(200)
+    const booking = await app.inject({
+      method: 'POST',
+      url: '/api/bookings',
+      headers: { 'Idempotency-Key': 'delete-history-test' },
+      payload: {
+        meetingTypeId: meetingType.id,
+        startAt: '2026-01-01T09:00:00.000Z',
+        expectedDurationMinutes: 30,
+        guest: { name: 'Ада Лавлейс', phone: '+79991234567' },
+      },
+    })
+    expect(booking.statusCode).toBe(201)
+
+    const database = openDatabase(databasePath)
+    const bookingRows = () =>
+      database
+        .prepare(
+          `SELECT id, meeting_type_id, meeting_type_name,
+                  meeting_type_description, duration_minutes,
+                  starts_at, ends_at, created_at, status
+           FROM bookings`,
+        )
+        .all()
+    const expectedBooking = {
+      id: expect.stringMatching(
+        /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/,
+      ),
+      meeting_type_id: meetingType.id,
+      meeting_type_name: 'Исходное название',
+      meeting_type_description: 'Исходное описание',
+      duration_minutes: 30,
+      starts_at: Date.parse('2026-01-01T09:00:00.000Z'),
+      ends_at: Date.parse('2026-01-01T09:30:00.000Z'),
+      created_at: initialNow,
+      status: 'confirmed',
+    }
+    expect(bookingRows()).toEqual([expectedBooking])
+
+    const updated = await app.inject({
+      method: 'PATCH',
+      url: `/api/owner/meeting-types/${meetingType.id}`,
+      headers: ownerHeaders,
+      payload: {
+        name: 'Новое название',
+        description: 'Новое описание',
+        durationMinutes: 45,
+      },
+    })
+    expect(updated.statusCode).toBe(200)
+    expect(bookingRows()).toEqual([expectedBooking])
+
+    const remove = () =>
+      app.inject({
+        method: 'DELETE',
+        url: `/api/owner/meeting-types/${meetingType.id}`,
+        headers: ownerHeaders,
+      })
+    const rejected = await remove()
+    expect(rejected.statusCode).toBe(409)
+    expect(rejected.headers['cache-control']).toBe('no-store')
+    expect(rejected.json()).toEqual({
+      error: {
+        code: 'MEETING_TYPE_HAS_BOOKINGS',
+        message: 'Нельзя удалить тип встречи с бронированиями',
+      },
+    })
+    const retained = await app.inject({
+      method: 'GET',
+      url: `/api/owner/meeting-types/${meetingType.id}`,
+      headers: { cookie: auth.cookie },
+    })
+    expect(retained.statusCode).toBe(200)
+    expect(retained.json()).toEqual(updated.json())
+    expect(bookingRows()).toEqual([expectedBooking])
+
+    for (const operation of ['archive', 'restore']) {
+      const changed = await app.inject({
+        method: 'POST',
+        url: `/api/owner/meeting-types/${meetingType.id}/${operation}`,
+        headers: ownerHeaders,
+      })
+      expect(changed.statusCode).toBe(200)
+      expect(bookingRows()).toEqual([expectedBooking])
+      if (operation === 'archive') {
+        expect((await remove()).statusCode).toBe(409)
+        expect(bookingRows()).toEqual([expectedBooking])
+      }
+    }
+
+    expect(
+      database
+        .prepare('SELECT COUNT(*) AS count FROM idempotency_records')
+        .get(),
+    ).toEqual({ count: 1 })
+    expect(
+      database
+        .prepare('SELECT COUNT(*) AS count FROM confirmation_tokens')
+        .get(),
+    ).toEqual({ count: 1 })
+    expect(database.prepare('PRAGMA foreign_keys').get()).toEqual({
+      foreign_keys: 1,
+    })
+    expect(() =>
+      database
+        .prepare('DELETE FROM meeting_types WHERE id = ?')
+        .run(meetingType.id),
+    ).toThrow(/FOREIGN KEY constraint failed/)
+    expect(bookingRows()).toEqual([expectedBooking])
+    database.close()
+  })
+
+  it('требует owner-сессию, Origin и CSRF, удаляет архивный неиспользованный тип и возвращает явные 404', async () => {
+    const app = await createApp()
+    const id = '00000000-0000-4000-8000-000000000031'
+    const unauthenticated = await app.inject({
+      method: 'DELETE',
+      url: `/api/owner/meeting-types/${id}`,
+    })
+    expect(unauthenticated.statusCode).toBe(401)
+    expect(unauthenticated.json().error.code).toBe('UNAUTHENTICATED')
+
+    const auth = await authenticate(app)
+    const missingCsrf = await app.inject({
+      method: 'DELETE',
+      url: `/api/owner/meeting-types/${id}`,
+      headers: { cookie: auth.cookie, origin },
+    })
+    const wrongOrigin = await app.inject({
+      method: 'DELETE',
+      url: `/api/owner/meeting-types/${id}`,
+      headers: {
+        cookie: auth.cookie,
+        origin: 'https://attacker.example',
+        'x-csrf-token': auth.csrfToken,
+      },
+    })
+    for (const response of [missingCsrf, wrongOrigin]) {
+      expect(response.statusCode).toBe(403)
+      expect(response.json().error.code).toBe('CSRF_INVALID')
+    }
+
+    const ownerHeaders = {
+      cookie: auth.cookie,
+      origin,
+      'x-csrf-token': auth.csrfToken,
+    }
+    const created = await app.inject({
+      method: 'POST',
+      url: '/api/owner/meeting-types',
+      headers: ownerHeaders,
+      payload: {
+        name: 'Архивный неиспользованный',
+        description: 'Можно удалить без потери истории',
+        durationMinutes: 15,
+      },
+    })
+    const archived = await app.inject({
+      method: 'POST',
+      url: `/api/owner/meeting-types/${created.json().id}/archive`,
+      headers: ownerHeaders,
+    })
+    expect(archived.statusCode).toBe(200)
+    const deleted = await app.inject({
+      method: 'DELETE',
+      url: `/api/owner/meeting-types/${created.json().id}`,
+      headers: ownerHeaders,
+    })
+    expect(deleted.statusCode).toBe(204)
+    const archivedList = await app.inject({
+      method: 'GET',
+      url: '/api/owner/meeting-types?status=archived',
+      headers: { cookie: auth.cookie },
+    })
+    expect(archivedList.json()).toEqual({ items: [] })
+
+    const repeated = await app.inject({
+      method: 'DELETE',
+      url: `/api/owner/meeting-types/${created.json().id}`,
+      headers: ownerHeaders,
+    })
+    const missing = await app.inject({
+      method: 'DELETE',
+      url: `/api/owner/meeting-types/${id}`,
+      headers: ownerHeaders,
+    })
+    for (const response of [repeated, missing]) {
+      expect(response.statusCode).toBe(404)
+      expect(response.headers['cache-control']).toBe('no-store')
+      expect(response.json()).toEqual({
+        error: {
+          code: 'MEETING_TYPE_NOT_FOUND',
+          message: 'Тип встречи не найден',
+        },
+      })
+    }
+    const unknownQuery = await app.inject({
+      method: 'DELETE',
+      url: `/api/owner/meeting-types/${id}?unexpected=value`,
+      headers: ownerHeaders,
+    })
+    expect(unknownQuery.statusCode).toBe(400)
+    expect(unknownQuery.json().error.code).toBe('INVALID_REQUEST')
+  })
+})

@@ -289,6 +289,78 @@ export async function ownerMeetingTypeRoutes(
     },
   )
 
+  app.delete(
+    '/api/owner/meeting-types/:id',
+    {
+      schema: {
+        querystring: {
+          type: 'object',
+          properties: {},
+          additionalProperties: false,
+        },
+      },
+    },
+    async (request, reply) => {
+      const { id } = request.params as { id: string }
+      let transactionActive = false
+      try {
+        database.exec('BEGIN IMMEDIATE')
+        transactionActive = true
+        const meetingType = database
+          .prepare('SELECT id FROM meeting_types WHERE id = ?')
+          .get(id)
+        if (!meetingType) {
+          database.exec('ROLLBACK')
+          transactionActive = false
+          reply.code(404).send({
+            error: {
+              code: 'MEETING_TYPE_NOT_FOUND',
+              message: 'Тип встречи не найден',
+            },
+          })
+          return
+        }
+        const unused = database
+          .prepare(
+            `SELECT NOT EXISTS (
+               SELECT 1 FROM bookings WHERE meeting_type_id = ?
+             ) AS unused`,
+          )
+          .get(id) as { unused: number }
+        if (!unused.unused) {
+          database.exec('ROLLBACK')
+          transactionActive = false
+          reply.code(409).send({
+            error: {
+              code: 'MEETING_TYPE_HAS_BOOKINGS',
+              message: 'Нельзя удалить тип встречи с бронированиями',
+            },
+          })
+          return
+        }
+        database.prepare('DELETE FROM meeting_types WHERE id = ?').run(id)
+        database.exec('COMMIT')
+        transactionActive = false
+        reply.code(204).send()
+      } catch (error) {
+        if (transactionActive) database.exec('ROLLBACK')
+        if (
+          error instanceof Error &&
+          error.message.includes('FOREIGN KEY constraint failed')
+        ) {
+          reply.code(409).send({
+            error: {
+              code: 'MEETING_TYPE_HAS_BOOKINGS',
+              message: 'Нельзя удалить тип встречи с бронированиями',
+            },
+          })
+          return
+        }
+        throw error
+      }
+    },
+  )
+
   app.post(
     '/api/owner/meeting-types',
     {
