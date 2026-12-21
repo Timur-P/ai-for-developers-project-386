@@ -4,6 +4,178 @@ info:
   version: 0.0.0
 tags: []
 paths:
+  /api/bookings:
+    post:
+      operationId: createBooking
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema:
+            type: string
+            pattern: ^[!-~]{1,255}$
+            minLength: 1
+            maxLength: 255
+      responses:
+        '200':
+          description: The request has succeeded.
+          headers:
+            Cache-Control:
+              required: true
+              schema:
+                type: string
+                enum:
+                  - no-store
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BookingConfirmation'
+        '201':
+          description: The request has succeeded and a new resource has been created as a result.
+          headers:
+            Cache-Control:
+              required: true
+              schema:
+                type: string
+                enum:
+                  - no-store
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BookingConfirmation'
+        '400':
+          description: The server could not understand the request due to invalid syntax.
+          headers:
+            Cache-Control:
+              required: true
+              schema:
+                type: string
+                enum:
+                  - no-store
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: The server cannot find the requested resource.
+          headers:
+            Cache-Control:
+              required: true
+              schema:
+                type: string
+                enum:
+                  - no-store
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: The request conflicts with the current state of the server.
+          headers:
+            Cache-Control:
+              required: true
+              schema:
+                type: string
+                enum:
+                  - no-store
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '413':
+          description: Client error
+          headers:
+            Cache-Control:
+              required: true
+              schema:
+                type: string
+                enum:
+                  - no-store
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '415':
+          description: Client error
+          headers:
+            Cache-Control:
+              required: true
+              schema:
+                type: string
+                enum:
+                  - no-store
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: Client error
+          headers:
+            Cache-Control:
+              required: true
+              schema:
+                type: string
+                enum:
+                  - no-store
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '429':
+          description: Client error
+          headers:
+            Cache-Control:
+              required: true
+              schema:
+                type: string
+                enum:
+                  - no-store
+            Retry-After:
+              required: true
+              schema:
+                type: integer
+                format: int32
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Server error
+          headers:
+            Cache-Control:
+              required: true
+              schema:
+                type: string
+                enum:
+                  - no-store
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '503':
+          description: Service unavailable.
+          headers:
+            Cache-Control:
+              required: true
+              schema:
+                type: string
+                enum:
+                  - no-store
+            Retry-After:
+              required: true
+              schema:
+                type: integer
+                format: int32
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateBooking'
   /api/meeting-types:
     get:
       operationId: listMeetingTypes
@@ -1586,6 +1758,39 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/SlotDay'
+    BookingConfirmation:
+      type: object
+      required:
+        - booking
+        - confirmationToken
+      properties:
+        booking:
+          $ref: '#/components/schemas/PublicBooking'
+        confirmationToken:
+          type: string
+          minLength: 43
+          maxLength: 43
+    CreateBooking:
+      type: object
+      required:
+        - meetingTypeId
+        - startAt
+        - expectedDurationMinutes
+        - guest
+      properties:
+        meetingTypeId:
+          type: string
+          format: uuid
+        startAt:
+          type: string
+          format: date-time
+        expectedDurationMinutes:
+          type: integer
+          format: int32
+          minimum: 5
+          maximum: 480
+        guest:
+          $ref: '#/components/schemas/GuestInput'
     CreateOwnerMeetingType:
       type: object
       required:
@@ -1666,6 +1871,27 @@ components:
         message:
           type: string
           minLength: 1
+    GuestInput:
+      type: object
+      required:
+        - name
+        - phone
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+        phone:
+          type: string
+          minLength: 1
+        email:
+          type: string
+          nullable: true
+          maxLength: 254
+        comment:
+          type: string
+          nullable: true
+          maxLength: 1000
     Health:
       type: object
       required:
@@ -1682,6 +1908,26 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/PublicMeetingType'
+    MeetingTypeSnapshot:
+      type: object
+      required:
+        - name
+        - description
+        - durationMinutes
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+        description:
+          type: string
+          minLength: 1
+          maxLength: 2000
+        durationMinutes:
+          type: integer
+          format: int32
+          minimum: 5
+          maximum: 480
     MeetingTypeStatus:
       type: string
       enum:
@@ -1775,6 +2021,26 @@ components:
         csrfToken:
           type: string
           pattern: ^[a-f0-9]{64}$
+    PublicBooking:
+      type: object
+      required:
+        - meetingType
+        - startAt
+        - endAt
+        - status
+      properties:
+        meetingType:
+          $ref: '#/components/schemas/MeetingTypeSnapshot'
+        startAt:
+          type: string
+          format: date-time
+        endAt:
+          type: string
+          format: date-time
+        status:
+          type: string
+          enum:
+            - confirmed
     PublicMeetingType:
       type: object
       required:

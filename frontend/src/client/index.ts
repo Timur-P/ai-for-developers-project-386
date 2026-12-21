@@ -23,6 +23,20 @@ export async function getMeetingTypes(): Promise<MeetingType[]> {
 }
 
 export type AvailableSlots = components['schemas']['AvailableSlots']
+export type CreateBookingInput = components['schemas']['CreateBooking']
+export type BookingConfirmation = components['schemas']['BookingConfirmation']
+
+export async function createBooking(
+  idempotencyKey: string,
+  input: CreateBookingInput,
+): Promise<BookingConfirmation> {
+  const { data, error, response } = await client.POST('/api/bookings', {
+    params: { header: { 'Idempotency-Key': idempotencyKey } },
+    body: input,
+  })
+  if (error || !data) throw apiError(response.status, error)
+  return data
+}
 
 export async function getMeetingType(id: string): Promise<MeetingType> {
   const { data, error, response } = await client.GET(
@@ -172,6 +186,7 @@ export class OwnerApiError extends Error {
     public readonly status: number,
     message: string,
     public readonly fieldErrors: components['schemas']['FieldError'][] = [],
+    public readonly code?: components['schemas']['ErrorCode'],
   ) {
     super(message)
   }
@@ -192,6 +207,7 @@ function apiError(status: number, error: unknown) {
       ? details.message
       : 'Не удалось выполнить запрос',
     Array.isArray(details?.fieldErrors) ? details.fieldErrors : [],
+    details?.code,
   )
 }
 

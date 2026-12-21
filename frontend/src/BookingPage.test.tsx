@@ -1,17 +1,23 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import BookingPage from './BookingPage'
-import { getMeetingTypeSlots } from './client'
+import { getMeetingTypeSlots, createBooking, OwnerApiError } from './client'
 import type { MeetingType } from './meetingTypes'
 import type { components } from './client/api'
 
-vi.mock('./client', () => ({
-  getMeetingTypeSlots: vi.fn(),
-}))
+vi.mock('./client', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./client')>()
+  return {
+    ...actual,
+    getMeetingTypeSlots: vi.fn(),
+    createBooking: vi.fn(),
+  }
+})
 
 type AvailableSlots = components['schemas']['AvailableSlots']
 
 const getMeetingTypeSlotsMock = vi.mocked(getMeetingTypeSlots)
+const createBookingMock = vi.mocked(createBooking)
 const meetingType: MeetingType = {
   id: '00000000-0000-4000-8000-000000000001',
   name: 'Знакомство',
@@ -72,6 +78,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup()
   getMeetingTypeSlotsMock.mockReset()
+  createBookingMock.mockReset()
   vi.restoreAllMocks()
 })
 
@@ -207,5 +214,173 @@ describe('Шаг «Время» гостевого мастера', () => {
     expect(
       screen.getByRole('heading', { name: 'Запись: Знакомство' }),
     ).toBeTruthy()
+  })
+})
+
+describe('Шаги «Данные → Проверка»', () => {
+  it('сохраняет контакты и слот при навигации, блокирует подтверждение и показывает успех без контактов', async () => {
+    getMeetingTypeSlotsMock.mockResolvedValue(availableSlots)
+    let resolveBooking!: (
+      value: components['schemas']['BookingConfirmation'],
+    ) => void
+    createBookingMock.mockImplementation(
+      () =>
+        new Promise<components['schemas']['BookingConfirmation']>((resolve) => {
+          resolveBooking = resolve
+        }),
+    )
+    render(<BookingPage meetingType={meetingType} />)
+
+    fireEvent.click(await screen.findByRole('button', { name: '12:00' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Далее' }))
+    fireEvent.change(screen.getByLabelText(/Имя/), {
+      target: { value: 'Ада Лавлейс' },
+    })
+    fireEvent.change(screen.getByLabelText(/Телефон/), {
+      target: { value: '+7 (999) 123-45-67' },
+    })
+    fireEvent.change(screen.getByLabelText('Email'), {
+      target: { value: 'ada@example.com' },
+    })
+    fireEvent.change(screen.getByLabelText('Комментарий'), {
+      target: { value: 'Обсудить проект' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Далее' }))
+
+    expect(
+      screen.getByRole('heading', { name: 'Проверьте запись' }),
+    ).toBeTruthy()
+    expect(screen.getByText(/1 января 2027/)).toBeTruthy()
+    expect(screen.getByText('12:00–12:30')).toBeTruthy()
+    expect(screen.getByText('30 минут')).toBeTruthy()
+    expect(screen.getByText('Ада Лавлейс')).toBeTruthy()
+    expect(screen.getByText('ada@example.com')).toBeTruthy()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Назад' }))
+    expect(screen.getByLabelText(/Имя/)).toHaveProperty('value', 'Ада Лавлейс')
+    fireEvent.click(screen.getByRole('button', { name: 'Далее' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Подтвердить запись' }))
+
+    const pendingButton = screen.getByRole('button', {
+      name: 'Подтверждаем…',
+    }) as HTMLButtonElement
+    expect(pendingButton.disabled).toBe(true)
+    expect(createBookingMock).toHaveBeenCalledWith(expect.any(String), {
+      meetingTypeId: meetingType.id,
+      startAt: '2027-01-01T09:00:00.000Z',
+      expectedDurationMinutes: 30,
+      guest: {
+        name: 'Ада Лавлейс',
+        phone: '+7 (999) 123-45-67',
+        email: 'ada@example.com',
+        comment: 'Обсудить проект',
+      },
+    })
+
+    await act(async () => {
+      resolveBooking({
+        booking: {
+          meetingType: {
+            name: 'Знакомство',
+            description: 'Обсудим задачу.',
+            durationMinutes: 30,
+          },
+          startAt: '2027-01-01T09:00:00.000Z',
+          endAt: '2027-01-01T09:30:00.000Z',
+          status: 'confirmed',
+        },
+        confirmationToken: 'test-confirmation-token',
+      })
+    })
+
+    expect(
+      await screen.findByRole('heading', { name: 'Запись подтверждена' }),
+    ).toBeTruthy()
+    expect(screen.getByText('12:00–12:30')).toBeTruthy()
+    expect(screen.queryByText('Ада Лавлейс')).toBeNull()
+    expect(screen.queryByText('ada@example.com')).toBeNull()
+    expect(
+      screen.getByRole('link', { name: 'Открыть подтверждение' }),
+    ).toHaveProperty(
+      'href',
+      'http://localhost:3000/confirmation/test-confirmation-token',
+    )
+  })
+})
+
+describe('Восстановление после ошибок создания', () => {
+  async function openReview(name = 'Ада', phone = '+79991234567') {
+    fireEvent.click(await screen.findByRole('button', { name: '12:00' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Далее' }))
+    fireEvent.change(screen.getByLabelText(/Имя/), { target: { value: name } })
+    fireEvent.change(screen.getByLabelText(/Телефон/), {
+      target: { value: phone },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Далее' }))
+  }
+
+  it('при VALIDATION_ERROR возвращает к полям без потери значений и слота', async () => {
+    getMeetingTypeSlotsMock.mockResolvedValue(availableSlots)
+    createBookingMock.mockRejectedValue(
+      new OwnerApiError(
+        422,
+        'Проверьте данные гостя',
+        [
+          { field: 'guest.name', message: 'Введите имя' },
+          { field: 'guest.phone', message: 'Введите телефон E.164' },
+        ],
+        'VALIDATION_ERROR',
+      ),
+    )
+    render(<BookingPage meetingType={meetingType} />)
+    await openReview(' ', '999')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Подтвердить запись' }))
+    expect(await screen.findByText('Введите имя')).toBeTruthy()
+    expect(screen.getByText('Введите телефон E.164')).toBeTruthy()
+    expect(screen.getByLabelText(/Имя/)).toHaveProperty('value', ' ')
+    expect(screen.getByLabelText(/Телефон/)).toHaveProperty('value', '999')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Назад' }))
+    expect(
+      screen
+        .getByRole('button', { name: '12:00' })
+        .getAttribute('aria-pressed'),
+    ).toBe('true')
+  })
+
+  it('при SLOT_CONFLICT обновляет слоты, сбрасывает время и сохраняет контакты', async () => {
+    getMeetingTypeSlotsMock.mockResolvedValue(availableSlots)
+    createBookingMock.mockRejectedValue(
+      new OwnerApiError(
+        409,
+        'Выбранное время больше недоступно. Выберите другое',
+        [],
+        'SLOT_CONFLICT',
+      ),
+    )
+    render(<BookingPage meetingType={meetingType} />)
+    await openReview()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Подтвердить запись' }))
+    expect(
+      await screen.findByText(
+        'Выбранное время больше недоступно. Выберите другое',
+      ),
+    ).toBeTruthy()
+    expect(getMeetingTypeSlotsMock).toHaveBeenCalledTimes(2)
+    expect(
+      screen
+        .getByRole('button', { name: '12:00' })
+        .getAttribute('aria-pressed'),
+    ).toBe('false')
+
+    fireEvent.click(screen.getByRole('button', { name: '12:30' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Далее' }))
+    expect(screen.getByLabelText(/Имя/)).toHaveProperty('value', 'Ада')
+    expect(screen.getByLabelText(/Телефон/)).toHaveProperty(
+      'value',
+      '+79991234567',
+    )
   })
 })

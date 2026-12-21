@@ -80,13 +80,17 @@ describe('Availability repository', () => {
   it('не затрагивает существующие бронирования при полной замене', () => {
     const database = openDatabase(databasePath)
     database.exec(`
-      CREATE TABLE bookings (
-        id TEXT PRIMARY KEY,
-        starts_at INTEGER NOT NULL,
-        ends_at INTEGER NOT NULL
+      INSERT INTO meeting_types (
+        id, name, description, duration_minutes, status, created_at
+      ) VALUES ('type-1', 'Знакомство', 'Описание', 30, 'active', 0);
+      INSERT INTO bookings (
+        id, meeting_type_id, meeting_type_name, meeting_type_description,
+        duration_minutes, guest_name, guest_phone, starts_at, ends_at,
+        created_at, status
+      ) VALUES (
+        'booking-1', 'type-1', 'Знакомство', 'Описание', 30,
+        'Гость', '+79991234567', 1799990000000, 1799993600000, 0, 'confirmed'
       );
-      INSERT INTO bookings (id, starts_at, ends_at)
-      VALUES ('booking-1', 1799990000000, 1799993600000);
     `)
 
     replaceAvailability(database, initial)
