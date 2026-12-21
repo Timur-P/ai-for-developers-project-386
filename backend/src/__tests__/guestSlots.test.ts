@@ -241,15 +241,22 @@ describe('Пустая и занятая доступность в публич�
     seedMeetingType()
     const database = openDatabase(databasePath)
     database.exec(`
-      CREATE TABLE bookings (
-        id TEXT PRIMARY KEY,
-        starts_at INTEGER NOT NULL,
-        ends_at INTEGER NOT NULL
-      );
-      INSERT INTO bookings (id, starts_at, ends_at) VALUES (
+      INSERT INTO bookings (
+        id, meeting_type_id, meeting_type_name, meeting_type_description,
+        duration_minutes, guest_name, guest_phone, starts_at, ends_at,
+        created_at, status
+      ) VALUES (
         'booking-1',
+        '${meetingTypeId}',
+        'Знакомство',
+        'Обсудим задачу.',
+        30,
+        'Гость',
+        '+79991234567',
         ${Date.parse('2027-01-01T09:00:00.000Z')},
-        ${Date.parse('2027-01-01T09:30:00.000Z')}
+        ${Date.parse('2027-01-01T09:30:00.000Z')},
+        0,
+        'confirmed'
       );
     `)
     database.close()

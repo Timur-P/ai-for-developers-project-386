@@ -4,6 +4,22 @@
  */
 
 export interface paths {
+    "/api/bookings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["createBooking"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/meeting-types": {
         parameters: {
             query?: never;
@@ -199,6 +215,19 @@ export interface components {
             window: components["schemas"]["SlotWindow"];
             days: components["schemas"]["SlotDay"][];
         };
+        BookingConfirmation: {
+            booking: components["schemas"]["PublicBooking"];
+            confirmationToken: string;
+        };
+        CreateBooking: {
+            /** Format: uuid */
+            meetingTypeId: string;
+            /** Format: date-time */
+            startAt: string;
+            /** Format: int32 */
+            expectedDurationMinutes: number;
+            guest: components["schemas"]["GuestInput"];
+        };
         CreateOwnerMeetingType: {
             name: string;
             description: string;
@@ -219,11 +248,23 @@ export interface components {
             field: string;
             message: string;
         };
+        GuestInput: {
+            name: string;
+            phone: string;
+            email?: string | null;
+            comment?: string | null;
+        };
         Health: {
             status: string;
         };
         MeetingTypeCollection: {
             items: components["schemas"]["PublicMeetingType"][];
+        };
+        MeetingTypeSnapshot: {
+            name: string;
+            description: string;
+            /** Format: int32 */
+            durationMinutes: number;
         };
         /** @enum {string} */
         MeetingTypeStatus: "active" | "archived";
@@ -255,6 +296,15 @@ export interface components {
         OwnerSession: {
             login: string;
             csrfToken: string;
+        };
+        PublicBooking: {
+            meetingType: components["schemas"]["MeetingTypeSnapshot"];
+            /** Format: date-time */
+            startAt: string;
+            /** Format: date-time */
+            endAt: string;
+            /** @enum {string} */
+            status: "confirmed";
         };
         PublicMeetingType: {
             /** Format: uuid */
@@ -320,6 +370,135 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    createBooking: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateBooking"];
+            };
+        };
+        responses: {
+            /** @description The request has succeeded. */
+            200: {
+                headers: {
+                    "Cache-Control": "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BookingConfirmation"];
+                };
+            };
+            /** @description The request has succeeded and a new resource has been created as a result. */
+            201: {
+                headers: {
+                    "Cache-Control": "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BookingConfirmation"];
+                };
+            };
+            /** @description The server could not understand the request due to invalid syntax. */
+            400: {
+                headers: {
+                    "Cache-Control": "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The server cannot find the requested resource. */
+            404: {
+                headers: {
+                    "Cache-Control": "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The request conflicts with the current state of the server. */
+            409: {
+                headers: {
+                    "Cache-Control": "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Client error */
+            413: {
+                headers: {
+                    "Cache-Control": "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Client error */
+            415: {
+                headers: {
+                    "Cache-Control": "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Client error */
+            422: {
+                headers: {
+                    "Cache-Control": "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Client error */
+            429: {
+                headers: {
+                    "Cache-Control": "no-store";
+                    "Retry-After": number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Server error */
+            500: {
+                headers: {
+                    "Cache-Control": "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Service unavailable. */
+            503: {
+                headers: {
+                    "Cache-Control": "no-store";
+                    "Retry-After": number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     listMeetingTypes: {
         parameters: {
             query?: never;

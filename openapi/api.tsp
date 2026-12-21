@@ -210,6 +210,75 @@ model AvailableSlotsResponse {
   @body body: AvailableSlots;
 }
 
+model GuestInput {
+  @minLength(1)
+  @maxLength(100)
+  name: string;
+
+  @minLength(1)
+  phone: string;
+
+  @maxLength(254)
+  email?: string | null;
+
+  @maxLength(1000)
+  comment?: string | null;
+}
+
+model MeetingTypeSnapshot {
+  @minLength(1)
+  @maxLength(100)
+  name: string;
+
+  @minLength(1)
+  @maxLength(2000)
+  description: string;
+
+  @minValue(5)
+  @maxValue(480)
+  durationMinutes: int32;
+}
+
+model PublicBooking {
+  meetingType: MeetingTypeSnapshot;
+  startAt: utcDateTime;
+  endAt: utcDateTime;
+  status: "confirmed";
+}
+
+model CreateBooking {
+  @format("uuid")
+  meetingTypeId: string;
+
+  startAt: utcDateTime;
+
+  @minValue(5)
+  @maxValue(480)
+  expectedDurationMinutes: int32;
+
+  guest: GuestInput;
+}
+
+model BookingConfirmation {
+  booking: PublicBooking;
+
+  @minLength(43)
+  @maxLength(43)
+  confirmationToken: string;
+}
+
+model CreatedBookingResponse {
+  @statusCode statusCode: 201;
+  @header("Cache-Control") cacheControl: "no-store";
+  @body body: BookingConfirmation;
+}
+
+model ReplayedBookingResponse {
+  @statusCode statusCode: 200;
+  @header("Cache-Control") cacheControl: "no-store";
+  @body body: BookingConfirmation;
+}
+
 model BadRequestResponse {
   @statusCode statusCode: 400;
   @header("Cache-Control") cacheControl: "no-store";
@@ -231,6 +300,13 @@ model UnsupportedMediaTypeResponse {
 model InternalErrorResponse {
   @statusCode statusCode: 500;
   @header("Cache-Control") cacheControl: "no-store";
+  @body body: ErrorResponse;
+}
+
+model TemporaryUnavailableResponse {
+  @statusCode statusCode: 503;
+  @header("Cache-Control") cacheControl: "no-store";
+  @header("Retry-After") retryAfter: int32;
   @body body: ErrorResponse;
 }
 
@@ -492,6 +568,24 @@ op getMeetingTypeSlots(
   | ConflictResponse
   | ValidationErrorResponse
   | InternalErrorResponse;
+
+@post
+@route("/api/bookings")
+op createBooking(
+  @header("Idempotency-Key") @minLength(1) @maxLength(255) @pattern("^[!-~]{1,255}$") idempotencyKey: string,
+  @body body: CreateBooking,
+):
+  | CreatedBookingResponse
+  | ReplayedBookingResponse
+  | BadRequestResponse
+  | NotFoundResponse
+  | ConflictResponse
+  | PayloadTooLargeResponse
+  | UnsupportedMediaTypeResponse
+  | ValidationErrorResponse
+  | RateLimitedResponse
+  | InternalErrorResponse
+  | TemporaryUnavailableResponse;
 
 @get
 @route("/api/owner/meeting-types")
