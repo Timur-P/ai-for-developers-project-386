@@ -135,8 +135,28 @@ model CreateOwnerMeetingType {
   durationMinutes: int32;
 }
 
+model UpdateOwnerMeetingType {
+  @minLength(1)
+  @maxLength(100)
+  name?: string;
+
+  @minLength(1)
+  @maxLength(2000)
+  description?: string;
+
+  @minValue(5)
+  @maxValue(480)
+  durationMinutes?: int32;
+}
+
 model CreatedOwnerMeetingTypeResponse {
   @statusCode statusCode: 201;
+  @header("Cache-Control") cacheControl: "no-store";
+  @body body: OwnerMeetingType;
+}
+
+model OwnerMeetingTypeResponse {
+  @statusCode statusCode: 200;
   @header("Cache-Control") cacheControl: "no-store";
   @body body: OwnerMeetingType;
 }
@@ -254,6 +274,18 @@ model ForbiddenResponse {
   @body body: ErrorResponse;
 }
 
+model NotFoundResponse {
+  @statusCode statusCode: 404;
+  @header("Cache-Control") cacheControl: "no-store";
+  @body body: ErrorResponse;
+}
+
+model ConflictResponse {
+  @statusCode statusCode: 409;
+  @header("Cache-Control") cacheControl: "no-store";
+  @body body: ErrorResponse;
+}
+
 model RateLimitedResponse {
   @statusCode statusCode: 429;
   @header("Cache-Control") cacheControl: "no-store";
@@ -333,6 +365,34 @@ op listOwnerMeetingTypes(@query status?: MeetingTypeStatus):
   | OwnerMeetingTypeCollectionResponse
   | BadRequestResponse
   | UnauthorizedResponse
+  | InternalErrorResponse;
+
+@get
+@route("/api/owner/meeting-types/{id}")
+op getOwnerMeetingType(@path @format("uuid") id: string):
+  | OwnerMeetingTypeResponse
+  | BadRequestResponse
+  | UnauthorizedResponse
+  | NotFoundResponse
+  | InternalErrorResponse;
+
+@patch
+@route("/api/owner/meeting-types/{id}")
+op updateOwnerMeetingType(
+  @path @format("uuid") id: string,
+  @header("Origin") origin: string,
+  @header("X-CSRF-Token") csrfToken: string,
+  @body body: UpdateOwnerMeetingType,
+):
+  | OwnerMeetingTypeResponse
+  | BadRequestResponse
+  | UnauthorizedResponse
+  | ForbiddenResponse
+  | NotFoundResponse
+  | ConflictResponse
+  | PayloadTooLargeResponse
+  | UnsupportedMediaTypeResponse
+  | ValidationErrorResponse
   | InternalErrorResponse;
 
 @post

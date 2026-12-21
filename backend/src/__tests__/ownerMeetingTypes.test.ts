@@ -244,6 +244,362 @@ describe('Защита owner meeting types', () => {
     expect(read.statusCode).toBe(200)
     expect(read.json()).toEqual({ items: [] })
   })
+  it('требует сессию для GET одного типа и Origin с CSRF для PATCH', async () => {
+    const app = await createApp()
+    const id = '00000000-0000-4000-8000-000000000023'
+    const unauthenticatedRead = await app.inject({
+      method: 'GET',
+      url: `/api/owner/meeting-types/${id}`,
+    })
+    const unauthenticatedUpdate = await app.inject({
+      method: 'PATCH',
+      url: `/api/owner/meeting-types/${id}`,
+      payload: { name: 'Новое название' },
+    })
+    expect(unauthenticatedRead.statusCode).toBe(401)
+    expect(unauthenticatedUpdate.statusCode).toBe(401)
+
+    const auth = await authenticate(app)
+    const missingCsrf = await app.inject({
+      method: 'PATCH',
+      url: `/api/owner/meeting-types/${id}`,
+      headers: { cookie: auth.cookie, origin },
+      payload: { name: 'Новое название' },
+    })
+    const wrongOrigin = await app.inject({
+      method: 'PATCH',
+      url: `/api/owner/meeting-types/${id}`,
+      headers: {
+        cookie: auth.cookie,
+        origin: 'https://attacker.example',
+        'x-csrf-token': auth.csrfToken,
+      },
+      payload: { name: 'Новое название' },
+    })
+    expect(missingCsrf.statusCode).toBe(403)
+    expect(missingCsrf.json().error.code).toBe('CSRF_INVALID')
+    expect(wrongOrigin.statusCode).toBe(403)
+    expect(wrongOrigin.json().error.code).toBe('CSRF_INVALID')
+  })
+})
+
+describe('GET /api/owner/meeting-types/{id}', () => {
+  it('возвращает один активный тип владельца', async () => {
+    const app = await createApp()
+    const auth = await authenticate(app)
+    const created = await app.inject({
+      method: 'POST',
+      url: '/api/owner/meeting-types',
+      headers: {
+        cookie: auth.cookie,
+        origin,
+        'x-csrf-token': auth.csrfToken,
+      },
+      payload: {
+        name: 'Знакомство',
+        description: 'Обсудим задачу',
+        durationMinutes: 30,
+      },
+    })
+
+    const response = await app.inject({
+      method: 'GET',
+      url: `/api/owner/meeting-types/${created.json().id}`,
+      headers: { cookie: auth.cookie },
+    })
+
+    expect(response.statusCode).toBe(200)
+    expect(response.headers['cache-control']).toBe('no-store')
+    expect(response.json()).toEqual(created.json())
+
+    const unknownQuery = await app.inject({
+      method: 'GET',
+      url: `/api/owner/meeting-types/${created.json().id}?unexpected=value`,
+      headers: { cookie: auth.cookie },
+    })
+    expect(unknownQuery.statusCode).toBe(400)
+    expect(unknownQuery.json().error.code).toBe('INVALID_REQUEST')
+  })
+})
+
+describe('PATCH /api/owner/meeting-types/{id}', () => {
+  it('частично меняет название, сохраняет UUID, createdAt и позицию в каталогах', async () => {
+    const app = await createApp()
+    const auth = await authenticate(app)
+    const create = async (name: string) => {
+      const response = await app.inject({
+        method: 'POST',
+        url: '/api/owner/meeting-types',
+        headers: {
+          cookie: auth.cookie,
+          origin,
+          'x-csrf-token': auth.csrfToken,
+        },
+        payload: {
+          name,
+          description: 'Исходное описание',
+          durationMinutes: 30,
+        },
+      })
+      return response.json() as {
+        id: string
+        name: string
+        description: string
+        durationMinutes: number
+        status: string
+        createdAt: string
+      }
+    }
+    const first = await create('Первый')
+    const second = await create('Второй')
+    const before = await app.inject({
+      method: 'GET',
+      url: '/api/owner/meeting-types?status=active',
+      headers: { cookie: auth.cookie },
+    })
+    const expectedOrder = [first, second].sort((left, right) =>
+      left.id.localeCompare(right.id),
+    )
+    expect(before.json().items).toEqual(expectedOrder)
+
+    now = initialNow + 60_000
+    const response = await app.inject({
+      method: 'PATCH',
+      url: `/api/owner/meeting-types/${first.id}`,
+      headers: {
+        cookie: auth.cookie,
+        origin,
+        'x-csrf-token': auth.csrfToken,
+      },
+      payload: { name: '\u00a0 Исправленный первый \u2007' },
+    })
+
+    expect(response.statusCode).toBe(200)
+    expect(response.headers['cache-control']).toBe('no-store')
+    const expected = { ...first, name: 'Исправленный первый' }
+    expect(response.json()).toEqual(expected)
+
+    const ownerList = await app.inject({
+      method: 'GET',
+      url: '/api/owner/meeting-types?status=active',
+      headers: { cookie: auth.cookie },
+    })
+    expect(ownerList.json().items).toEqual(
+      expectedOrder.map((item) => (item.id === first.id ? expected : item)),
+    )
+
+    const guestCatalog = await app.inject({
+      method: 'GET',
+      url: '/api/meeting-types',
+    })
+    expect(
+      guestCatalog.json().items.map((item: { id: string }) => item.id),
+    ).toEqual(expectedOrder.map((item) => item.id))
+    expect(
+      guestCatalog
+        .json()
+        .items.find((item: { id: string }) => item.id === first.id),
+    ).toMatchObject({
+      name: 'Исправленный первый',
+      description: first.description,
+    })
+  })
+
+  it('частично меняет описание и длительность без изменения названия', async () => {
+    const app = await createApp()
+    const auth = await authenticate(app)
+    const created = await app.inject({
+      method: 'POST',
+      url: '/api/owner/meeting-types',
+      headers: {
+        cookie: auth.cookie,
+        origin,
+        'x-csrf-token': auth.csrfToken,
+      },
+      payload: {
+        name: 'Звонок',
+        description: 'Старое описание',
+        durationMinutes: 30,
+      },
+    })
+
+    const response = await app.inject({
+      method: 'PATCH',
+      url: `/api/owner/meeting-types/${created.json().id}`,
+      headers: {
+        cookie: auth.cookie,
+        origin,
+        'x-csrf-token': auth.csrfToken,
+      },
+      payload: { description: ' Новое описание ', durationMinutes: 45 },
+    })
+
+    expect(response.statusCode).toBe(200)
+    expect(response.json()).toEqual({
+      ...created.json(),
+      description: 'Новое описание',
+      durationMinutes: 45,
+    })
+  })
+
+  it('отклоняет изменение архивного и отсутствующего типа явными ошибками', async () => {
+    const archivedId = '00000000-0000-4000-8000-000000000023'
+    const database = openDatabase(databasePath)
+    database
+      .prepare(
+        `INSERT INTO meeting_types (
+          id, name, description, duration_minutes, status, created_at
+        ) VALUES (?, ?, ?, ?, ?, ?)`,
+      )
+      .run(
+        archivedId,
+        'Архивный',
+        'Неизменное описание',
+        30,
+        'archived',
+        initialNow,
+      )
+    database.close()
+    const app = await createApp()
+    const auth = await authenticate(app)
+
+    const archived = await app.inject({
+      method: 'GET',
+      url: `/api/owner/meeting-types/${archivedId}`,
+      headers: { cookie: auth.cookie },
+    })
+    expect(archived.statusCode).toBe(200)
+    expect(archived.json()).toMatchObject({
+      id: archivedId,
+      status: 'archived',
+    })
+
+    const patch = (id: string) =>
+      app.inject({
+        method: 'PATCH',
+        url: `/api/owner/meeting-types/${id}`,
+        headers: {
+          cookie: auth.cookie,
+          origin,
+          'x-csrf-token': auth.csrfToken,
+        },
+        payload: { name: 'Новое название' },
+      })
+    const archivedUpdate = await patch(archivedId)
+    expect(archivedUpdate.statusCode).toBe(409)
+    expect(archivedUpdate.json()).toEqual({
+      error: {
+        code: 'MEETING_TYPE_UNAVAILABLE',
+        message: 'Архивный тип встречи нельзя редактировать',
+      },
+    })
+    const afterArchivedUpdate = await app.inject({
+      method: 'GET',
+      url: `/api/owner/meeting-types/${archivedId}`,
+      headers: { cookie: auth.cookie },
+    })
+    expect(afterArchivedUpdate.json()).toEqual(archived.json())
+
+    const missingId = '00000000-0000-4000-8000-000000000404'
+    const missingRead = await app.inject({
+      method: 'GET',
+      url: `/api/owner/meeting-types/${missingId}`,
+      headers: { cookie: auth.cookie },
+    })
+    const missingUpdate = await patch(missingId)
+    for (const response of [missingRead, missingUpdate]) {
+      expect(response.statusCode).toBe(404)
+      expect(response.json()).toEqual({
+        error: {
+          code: 'MEETING_TYPE_NOT_FOUND',
+          message: 'Тип встречи не найден',
+        },
+      })
+    }
+  })
+  it('проверяет ограничения только переданных полей и не сохраняет невалидные значения', async () => {
+    const app = await createApp()
+    const auth = await authenticate(app)
+    const created = await app.inject({
+      method: 'POST',
+      url: '/api/owner/meeting-types',
+      headers: {
+        cookie: auth.cookie,
+        origin,
+        'x-csrf-token': auth.csrfToken,
+      },
+      payload: { name: 'Звонок', description: 'Описание', durationMinutes: 30 },
+    })
+    const request = (payload: Record<string, unknown>) =>
+      app.inject({
+        method: 'PATCH',
+        url: `/api/owner/meeting-types/${created.json().id}`,
+        headers: {
+          cookie: auth.cookie,
+          origin,
+          'x-csrf-token': auth.csrfToken,
+        },
+        payload,
+      })
+
+    const invalid = await request({
+      name: '\u00a0\u2007',
+      description: '😀'.repeat(2001),
+      durationMinutes: 4.5,
+    })
+    expect(invalid.statusCode).toBe(422)
+    expect(invalid.json()).toEqual({
+      error: {
+        code: 'VALIDATION_ERROR',
+        message: 'Проверьте поля формы',
+        fieldErrors: [
+          {
+            field: 'name',
+            message: 'Введите название длиной от 1 до 100 символов',
+          },
+          {
+            field: 'description',
+            message: 'Введите описание длиной от 1 до 2000 символов',
+          },
+          {
+            field: 'durationMinutes',
+            message: 'Введите целую длительность от 5 до 480 минут',
+          },
+        ],
+      },
+    })
+
+    const boundaries = await request({
+      name: '😀'.repeat(100),
+      description: '😀'.repeat(2000),
+      durationMinutes: 480,
+    })
+    expect(boundaries.statusCode).toBe(200)
+    expect(boundaries.json()).toMatchObject({
+      name: '😀'.repeat(100),
+      description: '😀'.repeat(2000),
+      durationMinutes: 480,
+    })
+
+    for (const payload of [{}, { unexpected: true }]) {
+      const response = await request(payload)
+      expect(response.statusCode).toBe(400)
+      expect(response.json().error.code).toBe('INVALID_REQUEST')
+    }
+
+    const unknownQuery = await app.inject({
+      method: 'PATCH',
+      url: `/api/owner/meeting-types/${created.json().id}?unexpected=value`,
+      headers: {
+        cookie: auth.cookie,
+        origin,
+        'x-csrf-token': auth.csrfToken,
+      },
+      payload: { name: 'Другое название' },
+    })
+    expect(unknownQuery.statusCode).toBe(400)
+    expect(unknownQuery.json().error.code).toBe('INVALID_REQUEST')
+  })
 })
 
 describe('GET /api/owner/meeting-types', () => {

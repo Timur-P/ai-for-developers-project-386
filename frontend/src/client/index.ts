@@ -4,6 +4,7 @@ import type {
   MeetingType,
   OwnerMeetingType,
   OwnerMeetingTypeInput,
+  OwnerMeetingTypeUpdate,
 } from '../meetingTypes'
 
 export const client = createClient<paths>({
@@ -32,6 +33,36 @@ export async function getOwnerMeetingTypes(
   )
   if (error || !data) throw apiError(response.status, error)
   return data.items
+}
+
+export async function getOwnerMeetingType(
+  id: string,
+): Promise<OwnerMeetingType> {
+  const { data, error, response } = await client.GET(
+    '/api/owner/meeting-types/{id}',
+    { params: { path: { id } } },
+  )
+  if (error || !data) throw apiError(response.status, error)
+  return data
+}
+
+export async function updateOwnerMeetingType(
+  id: string,
+  input: OwnerMeetingTypeUpdate,
+  csrfToken: string,
+): Promise<OwnerMeetingType> {
+  const { data, error, response } = await client.PATCH(
+    '/api/owner/meeting-types/{id}',
+    {
+      params: {
+        path: { id },
+        header: { Origin: window.location.origin, 'X-CSRF-Token': csrfToken },
+      },
+      body: input,
+    },
+  )
+  if (error || !data) throw apiError(response.status, error)
+  return data
 }
 
 export async function createOwnerMeetingType(
