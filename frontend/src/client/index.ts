@@ -60,6 +60,24 @@ export async function loginOwner(
   return data
 }
 
+export async function changeOwnerPassword(
+  currentPassword: string,
+  newPassword: string,
+  csrfToken: string,
+): Promise<components['schemas']['OwnerPassword']> {
+  const { data, error, response } = await client.PUT('/api/owner/password', {
+    params: {
+      header: {
+        Origin: window.location.origin,
+        'X-CSRF-Token': csrfToken,
+      },
+    },
+    body: { currentPassword, newPassword },
+  })
+  if (error || !data) throw apiError(response.status, error)
+  return data
+}
+
 export async function logoutOwner(csrfToken: string): Promise<void> {
   const { error, response } = await client.DELETE('/api/owner/session', {
     params: {

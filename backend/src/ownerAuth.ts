@@ -58,6 +58,20 @@ export function createSessionId() {
   return randomBytes(32).toString('base64url')
 }
 
+export function insertOwnerSession(
+  database: DatabaseSync,
+  idHash: string,
+  createdAt: number,
+) {
+  database
+    .prepare(
+      `INSERT INTO owner_sessions (
+        id_hash, created_at, absolute_expires_at, last_seen_at
+      ) VALUES (?, ?, ?, ?)`,
+    )
+    .run(idHash, createdAt, createdAt + absoluteSessionLifetime, createdAt)
+}
+
 export function sessionCookie(sessionId: string, secure = false) {
   return `${ownerSessionCookie}=${sessionId}; HttpOnly; SameSite=Lax; Path=/${secure ? '; Secure' : ''}`
 }
