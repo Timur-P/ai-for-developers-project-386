@@ -122,6 +122,99 @@ model InternalErrorResponse {
   @body body: ErrorResponse;
 }
 
+model OwnerCredentials {
+  @minLength(1)
+  @maxLength(254)
+  login: string;
+
+  @minLength(1)
+  @maxLength(128)
+  password: string;
+}
+
+model OwnerSession {
+  @minLength(1)
+  login: string;
+
+  @pattern("^[a-f0-9]{64}$")
+  csrfToken: string;
+}
+
+model OwnerSessionResponse {
+  @statusCode statusCode: 200;
+  @header("Cache-Control") cacheControl: "no-store";
+  @body body: OwnerSession;
+}
+
+model OwnerLoginResponse {
+  @statusCode statusCode: 200;
+  @header("Cache-Control") cacheControl: "no-store";
+  @header("Set-Cookie") setCookie: string;
+  @body body: OwnerSession;
+}
+
+model OwnerLogoutResponse {
+  @statusCode statusCode: 204;
+  @header("Cache-Control") cacheControl: "no-store";
+  @header("Set-Cookie") setCookie: string;
+}
+
+model UnauthorizedResponse {
+  @statusCode statusCode: 401;
+  @header("Cache-Control") cacheControl: "no-store";
+  @body body: ErrorResponse;
+}
+
+model ForbiddenResponse {
+  @statusCode statusCode: 403;
+  @header("Cache-Control") cacheControl: "no-store";
+  @body body: ErrorResponse;
+}
+
+model RateLimitedResponse {
+  @statusCode statusCode: 429;
+  @header("Cache-Control") cacheControl: "no-store";
+  @header("Retry-After") retryAfter: int32;
+  @body body: ErrorResponse;
+}
+
+@post
+@route("/api/owner/session")
+op createOwnerSession(
+  @header("Origin") origin: string,
+  @body body: OwnerCredentials,
+):
+  | OwnerLoginResponse
+  | BadRequestResponse
+  | UnauthorizedResponse
+  | ForbiddenResponse
+  | PayloadTooLargeResponse
+  | UnsupportedMediaTypeResponse
+  | RateLimitedResponse
+  | InternalErrorResponse;
+
+@get
+@route("/api/owner/session")
+op getOwnerSession():
+  | OwnerSessionResponse
+  | BadRequestResponse
+  | UnauthorizedResponse
+  | InternalErrorResponse;
+
+@delete
+@route("/api/owner/session")
+op deleteOwnerSession(
+  @header("Origin") origin: string,
+  @header("X-CSRF-Token") csrfToken: string,
+):
+  | OwnerLogoutResponse
+  | BadRequestResponse
+  | UnauthorizedResponse
+  | ForbiddenResponse
+  | PayloadTooLargeResponse
+  | UnsupportedMediaTypeResponse
+  | InternalErrorResponse;
+
 @get
 @route("/health")
 op health(): HealthResponse | HealthErrorResponse;

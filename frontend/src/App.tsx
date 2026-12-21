@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react'
 import { Button, Container, Typography } from '@mui/material'
 import BookingPage from './BookingPage'
 import HomePage from './HomePage'
+import LoginPage from './LoginPage'
+import OwnerPage from './OwnerPage'
 import { getMeetingTypes } from './client'
 import type { MeetingType } from './meetingTypes'
 
@@ -14,6 +16,25 @@ function getSelectedMeetingTypeId() {
 }
 
 export default function App() {
+  const [pathname, setPathname] = useState(window.location.pathname)
+
+  useEffect(() => {
+    const syncWithLocation = () => setPathname(window.location.pathname)
+    window.addEventListener('popstate', syncWithLocation)
+    return () => window.removeEventListener('popstate', syncWithLocation)
+  }, [])
+
+  if (pathname === '/login') {
+    return <LoginPage />
+  }
+  if (pathname === '/owner' || pathname.startsWith('/owner/')) {
+    return <OwnerPage />
+  }
+
+  return <GuestApp />
+}
+
+function GuestApp() {
   const [meetingTypes, setMeetingTypes] = useState<MeetingType[]>()
   const [loadError, setLoadError] = useState(false)
   const [loadAttempt, setLoadAttempt] = useState(0)
