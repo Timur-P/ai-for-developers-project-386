@@ -9,6 +9,7 @@ import { setTimeout as delay } from 'node:timers/promises'
 
 export interface AppServer {
   baseURL: string
+  databasePath: string
   ownerLogin: string
   ownerPassword: string
 }
@@ -41,6 +42,7 @@ export const test = base.extend<{ baseURL: string }, { appServer: AppServer }>({
       )
       const port = await reservePort()
       const baseURL = `http://127.0.0.1:${port}`
+      const databasePath = path.join(temporaryDirectory, 'calendar.sqlite')
       const ownerLogin = 'owner-e2e'
       const ownerPassword = 'e2e-owner-password-36'
       const passwordHash = await hash(ownerPassword, {
@@ -52,7 +54,7 @@ export const test = base.extend<{ baseURL: string }, { appServer: AppServer }>({
           ...process.env,
           NODE_ENV: 'test',
           PORT: String(port),
-          DATABASE_PATH: path.join(temporaryDirectory, 'calendar.sqlite'),
+          DATABASE_PATH: databasePath,
           FRONTEND_DIST: path.join(projectRoot, 'frontend/dist'),
           APP_ORIGIN: baseURL,
           OWNER_LOGIN: ownerLogin,
@@ -99,7 +101,7 @@ export const test = base.extend<{ baseURL: string }, { appServer: AppServer }>({
           }
           await delay(100)
         }
-        await use({ baseURL, ownerLogin, ownerPassword })
+        await use({ baseURL, databasePath, ownerLogin, ownerPassword })
       } finally {
         await stopServer()
       }
