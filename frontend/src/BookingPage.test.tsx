@@ -296,14 +296,25 @@ describe('Шаги «Данные → Проверка»', () => {
     expect(
       await screen.findByRole('heading', { name: 'Запись подтверждена' }),
     ).toBeTruthy()
-    expect(screen.getByText('12:00–12:30')).toBeTruthy()
+    expect(screen.getByText('Обсудим задачу.')).toBeTruthy()
+    expect(screen.getByText('Начало: 12:00')).toBeTruthy()
+    expect(screen.getByText('Окончание: 12:30')).toBeTruthy()
+    expect(screen.getByText('Длительность: 30 минут')).toBeTruthy()
     expect(screen.queryByText('Ада Лавлейс')).toBeNull()
     expect(screen.queryByText('ada@example.com')).toBeNull()
-    expect(
-      screen.getByRole('link', { name: 'Открыть подтверждение' }),
-    ).toHaveProperty(
-      'href',
+
+    const writeText = vi.fn().mockResolvedValue(undefined)
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Скопировать ссылку' }))
+    expect(writeText).toHaveBeenCalledWith(
       'http://localhost:3000/confirmation/test-confirmation-token',
+    )
+    expect(await screen.findByText('Ссылка скопирована')).toBeTruthy()
+    expect(window.location.pathname).toBe(
+      '/confirmation/test-confirmation-token',
     )
   })
 })
@@ -370,9 +381,9 @@ describe('Восстановление после ошибок создания'
     ).toBeTruthy()
     expect(getMeetingTypeSlotsMock).toHaveBeenCalledTimes(2)
     expect(
-      screen
-        .getByRole('button', { name: '12:00' })
-        .getAttribute('aria-pressed'),
+      (await screen.findByRole('button', { name: '12:00' })).getAttribute(
+        'aria-pressed',
+      ),
     ).toBe('false')
 
     fireEvent.click(screen.getByRole('button', { name: '12:30' }))

@@ -25,6 +25,16 @@ export async function getMeetingTypes(): Promise<MeetingType[]> {
 export type AvailableSlots = components['schemas']['AvailableSlots']
 export type CreateBookingInput = components['schemas']['CreateBooking']
 export type BookingConfirmation = components['schemas']['BookingConfirmation']
+export type PublicBooking = components['schemas']['PublicBooking']
+
+export async function getConfirmation(token: string): Promise<PublicBooking> {
+  const { data, error, response } = await client.GET(
+    '/api/confirmations/{token}',
+    { params: { path: { token } } },
+  )
+  if (error || !data) throw apiError(response.status, error)
+  return data
+}
 
 export async function createBooking(
   idempotencyKey: string,

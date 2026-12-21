@@ -247,3 +247,84 @@ describe('POST /api/bookings', () => {
     expect(limited.json().error.code).toBe('RATE_LIMITED')
   })
 })
+
+describe('GET /api/confirmations/{token}', () => {
+  it('возвращает безопасный 404 для неверного токена', async () => {
+    const response = await app.inject({
+      method: 'GET',
+      url: '/api/confirmations/not-a-token',
+    })
+
+    expect(response.statusCode).toBe(404)
+    expect(response.headers['cache-control']).toBe('no-store')
+    expect(response.json()).toEqual({
+      error: {
+        code: 'CONFIRMATION_NOT_FOUND',
+        message: 'Подтверждение записи не найдено',
+      },
+    })
+  })
+
+  it('загружает публичный снимок по каждому выданному токену без контактов, UUID и idempotency-данных', async () => {
+    const created = await app.inject({
+      method: 'POST',
+      url: '/api/bookings',
+      headers: { 'Idempotency-Key': 'confirmation-private-key' },
+      payload: {
+        ...payload,
+        guest: {
+          name: 'Ада Лавлейс',
+          phone: '+79991234567',
+          email: 'ada@example.com',
+          comment: 'Секретный комментарий',
+        },
+      },
+    })
+    const replayed = await app.inject({
+      method: 'POST',
+      url: '/api/bookings',
+      headers: { 'Idempotency-Key': 'confirmation-private-key' },
+      payload: {
+        ...payload,
+        guest: {
+          name: 'Ада Лавлейс',
+          phone: '+79991234567',
+          email: 'ada@example.com',
+          comment: 'Секретный комментарий',
+        },
+      },
+    })
+    expect(created.statusCode).toBe(201)
+    expect(replayed.statusCode).toBe(200)
+    expect(created.json().confirmationToken).toMatch(/^[A-Za-z0-9_-]{43}$/)
+
+    const database = openDatabase(databasePath)
+    const booking = database.prepare('SELECT id FROM bookings').get() as {
+      id: string
+    }
+    database.close()
+
+    for (const { confirmationToken } of [created.json(), replayed.json()]) {
+      const response = await app.inject({
+        method: 'GET',
+        url: `/api/confirmations/${confirmationToken}`,
+      })
+
+      expect(response.statusCode).toBe(200)
+      expect(response.headers['cache-control']).toBe('no-store')
+      expect(response.json()).toEqual(created.json().booking)
+      for (const privateValue of [
+        booking.id,
+        meetingTypeId,
+        'confirmation-private-key',
+        'Ада Лавлейс',
+        '+79991234567',
+        'ada@example.com',
+        'Секретный комментарий',
+        'idempotency',
+      ]) {
+        expect(response.body).not.toContain(privateValue)
+      }
+    }
+  })
+})

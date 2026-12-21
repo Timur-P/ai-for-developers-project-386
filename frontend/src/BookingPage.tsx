@@ -20,6 +20,7 @@ import {
   type BookingConfirmation,
 } from './client'
 import type { MeetingType } from './meetingTypes'
+import ConfirmationPage from './ConfirmationPage'
 
 interface BookingPageProps {
   meetingType: MeetingType
@@ -149,6 +150,11 @@ export default function BookingPage({
         },
       })
       setConfirmation(result)
+      window.history.replaceState(
+        {},
+        '',
+        `/confirmation/${result.confirmationToken}`,
+      )
     } catch (error) {
       if (error instanceof OwnerApiError && error.code === 'VALIDATION_ERROR') {
         setFieldErrors(
@@ -180,41 +186,12 @@ export default function BookingPage({
   }
 
   if (confirmation) {
-    const { booking } = confirmation
     return (
-      <Container component="main" maxWidth="md" sx={{ py: 6 }}>
-        <Stack spacing={3}>
-          <Typography component="h1" variant="h3">
-            Запись подтверждена
-          </Typography>
-          <Typography variant="h5">{booking.meetingType.name}</Typography>
-          <Typography>
-            {formatFullDate(booking.startAt, deviceTimeZone)}
-          </Typography>
-          <Typography>
-            {formatTimeRange(booking.startAt, booking.endAt, deviceTimeZone)}
-          </Typography>
-          <Typography>{booking.meetingType.durationMinutes} минут</Typography>
-          <Typography>Статус: подтверждена</Typography>
-          <Typography color="text.secondary">
-            Часовой пояс устройства: {deviceTimeZone}
-          </Typography>
-          <Box>
-            <Button
-              component="a"
-              variant="outlined"
-              href={`/confirmation/${confirmation.confirmationToken}`}
-            >
-              Открыть подтверждение
-            </Button>
-          </Box>
-          {onBackToCatalog && (
-            <Box>
-              <Button onClick={onBackToCatalog}>В каталог</Button>
-            </Box>
-          )}
-        </Stack>
-      </Container>
+      <ConfirmationPage
+        token={confirmation.confirmationToken}
+        initialBooking={confirmation.booking}
+        onBackToCatalog={onBackToCatalog}
+      />
     )
   }
 
