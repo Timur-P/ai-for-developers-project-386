@@ -74,7 +74,10 @@ export async function buildApp(options: BuildAppOptions = {}) {
     app.register(staticPlugin, { root: frontendDist, prefix: '/' })
   }
   app.register(healthRoutes)
-  app.register(meetingTypeRoutes, database)
+  app.register(meetingTypeRoutes, {
+    database,
+    now: options.now ?? Date.now,
+  })
   registerOwnerGuard(app, {
     database,
     owner,

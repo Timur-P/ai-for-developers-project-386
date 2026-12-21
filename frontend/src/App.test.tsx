@@ -8,12 +8,17 @@ import {
 } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import App from './App'
-import { getMeetingTypes } from './client'
+import { getMeetingType, getMeetingTypes, getMeetingTypeSlots } from './client'
 import type { MeetingType } from './meetingTypes'
 
 vi.mock('./client', () => ({
+  getMeetingType: vi.fn(),
   getMeetingTypes: vi.fn(),
+  getMeetingTypeSlots: vi.fn(),
 }))
+
+const getMeetingTypeMock = vi.mocked(getMeetingType)
+const getMeetingTypeSlotsMock = vi.mocked(getMeetingTypeSlots)
 
 const getMeetingTypesMock = vi.mocked(getMeetingTypes)
 const firstMeetingTypeId = '00000000-0000-4000-8000-000000000001'
@@ -30,17 +35,28 @@ const catalog: MeetingType[] = [
 
 beforeEach(() => {
   getMeetingTypesMock.mockResolvedValue(catalog)
+  getMeetingTypeMock.mockResolvedValue(catalog[0])
+  getMeetingTypeSlotsMock.mockResolvedValue({
+    timeZone: 'UTC',
+    window: {
+      startAt: '2027-01-01T00:00:00.000Z',
+      endAt: '2027-01-15T00:00:00.000Z',
+    },
+    days: [],
+  })
 })
 
 afterEach(() => {
   cleanup()
   getMeetingTypesMock.mockReset()
+  getMeetingTypeMock.mockReset()
+  getMeetingTypeSlotsMock.mockReset()
   window.history.replaceState({}, '', '/')
 })
 
 describe('Гостевой каталог', () => {
   it('показывает загрузку и безопасную ошибку, повторяет запрос без потери страницы', async () => {
-    window.history.replaceState({}, '', `/booking?type=${firstMeetingTypeId}`)
+    window.history.replaceState({}, '', '/')
     let rejectInitial!: (reason: Error) => void
     let resolveRetry!: (types: MeetingType[]) => void
     getMeetingTypesMock
@@ -73,19 +89,19 @@ describe('Гостевой каталог', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Повторить' }))
 
     expect(screen.getByText('Загрузка типов встреч…')).toBeTruthy()
-    expect(window.location.pathname).toBe('/booking')
-    expect(window.location.search).toBe(`?type=${firstMeetingTypeId}`)
+    expect(window.location.pathname).toBe('/')
+    expect(window.location.search).toBe('')
 
     await act(async () => {
       resolveRetry(catalog)
     })
 
     expect(
-      await screen.findByRole('heading', { name: 'Запись: Знакомство' }),
+      await screen.findByRole('heading', { name: 'Календарь звонков' }),
     ).toBeTruthy()
     expect(getMeetingTypesMock).toHaveBeenCalledTimes(2)
-    expect(window.location.pathname).toBe('/booking')
-    expect(window.location.search).toBe(`?type=${firstMeetingTypeId}`)
+    expect(window.location.pathname).toBe('/')
+    expect(window.location.search).toBe('')
   })
 
   it('показывает пустое состояние по ответу SDK-адаптера', async () => {
@@ -100,7 +116,7 @@ describe('Гостевой каталог', () => {
 })
 
 describe('Переход к записи', () => {
-  it('открывает заглушку записи для выбранного типа встречи', async () => {
+  it('открывает шаг «Время» через публичный GET выбранного типа', async () => {
     render(<App />)
 
     fireEvent.click(
@@ -108,13 +124,26 @@ describe('Переход к записи', () => {
     )
 
     expect(
-      screen.getByRole('heading', { name: 'Запись: Знакомство' }),
+      await screen.findByRole('heading', { name: 'Запись: Знакомство' }),
     ).toBeTruthy()
     expect(
-      screen.getByText('Выбор свободного слота появится на следующем шаге.'),
+      await screen.findByText('На ближайшие 14 дней свободного времени нет'),
     ).toBeTruthy()
+    expect(getMeetingTypeMock).toHaveBeenCalledWith(firstMeetingTypeId)
     expect(window.location.pathname).toBe('/booking')
     expect(window.location.search).toBe(`?type=${firstMeetingTypeId}`)
+  })
+
+  it('загружает активный тип по прямой ссылке независимо от каталога', async () => {
+    window.history.replaceState({}, '', `/booking?type=${firstMeetingTypeId}`)
+    getMeetingTypesMock.mockResolvedValue([])
+    render(<App />)
+
+    expect(
+      await screen.findByRole('heading', { name: 'Запись: Знакомство' }),
+    ).toBeTruthy()
+    expect(getMeetingTypeMock).toHaveBeenCalledWith(firstMeetingTypeId)
+    expect(getMeetingTypesMock).not.toHaveBeenCalled()
   })
 
   it('возвращает на главную при переходе назад в браузере', async () => {
