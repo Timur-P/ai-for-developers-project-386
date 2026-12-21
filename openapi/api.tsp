@@ -161,6 +161,11 @@ model OwnerMeetingTypeResponse {
   @body body: OwnerMeetingType;
 }
 
+model DeletedOwnerMeetingTypeResponse {
+  @statusCode statusCode: 204;
+  @header("Cache-Control") cacheControl: "no-store";
+}
+
 model OwnerMeetingTypeCollectionResponse {
   @statusCode statusCode: 200;
   @header("Cache-Control") cacheControl: "no-store";
@@ -698,6 +703,23 @@ op updateOwnerMeetingType(
   | PayloadTooLargeResponse
   | UnsupportedMediaTypeResponse
   | ValidationErrorResponse
+  | InternalErrorResponse;
+
+@delete
+@route("/api/owner/meeting-types/{id}")
+op deleteOwnerMeetingType(
+  @path @format("uuid") id: string,
+  @header("Origin") origin: string,
+  @header("X-CSRF-Token") csrfToken: string,
+):
+  | DeletedOwnerMeetingTypeResponse
+  | BadRequestResponse
+  | UnauthorizedResponse
+  | ForbiddenResponse
+  | NotFoundResponse
+  | ConflictResponse
+  | PayloadTooLargeResponse
+  | UnsupportedMediaTypeResponse
   | InternalErrorResponse;
 
 @post

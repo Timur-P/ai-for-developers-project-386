@@ -16,7 +16,9 @@ import {
 } from '@mui/material'
 import {
   archiveOwnerMeetingType,
+  deleteOwnerMeetingType,
   getOwnerMeetingTypes,
+  OwnerApiError,
   restoreOwnerMeetingType,
 } from './client'
 import type { OwnerMeetingType } from './meetingTypes'
@@ -40,6 +42,8 @@ export default function OwnerMeetingTypesPage({
   const [loadError, setLoadError] = useState(false)
   const [loadAttempt, setLoadAttempt] = useState(0)
   const [archiveCandidate, setArchiveCandidate] = useState<OwnerMeetingType>()
+  const [deleteCandidate, setDeleteCandidate] = useState<OwnerMeetingType>()
+  const [deleteHasBookings, setDeleteHasBookings] = useState(false)
   const [pendingId, setPendingId] = useState<string>()
   const [actionError, setActionError] = useState<string>()
   const [successMessage, setSuccessMessage] = useState<string>()
@@ -107,6 +111,42 @@ export default function OwnerMeetingTypesPage({
     }
   }
 
+  const deleteMeetingType = async () => {
+    if (!deleteCandidate) return
+    const id = deleteCandidate.id
+    setPendingId(id)
+    setActionError(undefined)
+    setSuccessMessage(undefined)
+    try {
+      await deleteOwnerMeetingType(id, csrfToken)
+      setItems((current) => current?.filter((item) => item.id !== id))
+      setDeleteCandidate(undefined)
+      setDeleteHasBookings(false)
+      setSuccessMessage('Тип встречи удалён')
+    } catch (error) {
+      if (
+        error instanceof OwnerApiError &&
+        error.code === 'MEETING_TYPE_HAS_BOOKINGS'
+      ) {
+        setDeleteHasBookings(true)
+      } else if (
+        error instanceof OwnerApiError &&
+        error.code === 'MEETING_TYPE_NOT_FOUND'
+      ) {
+        setDeleteCandidate(undefined)
+        setDeleteHasBookings(false)
+        setItems(undefined)
+        setLoadError(false)
+        setLoadAttempt((attempt) => attempt + 1)
+        setSuccessMessage('Тип встречи уже удалён')
+      } else {
+        setActionError('Не удалось удалить тип встречи. Повторите попытку')
+      }
+    } finally {
+      setPendingId(undefined)
+    }
+  }
+
   return (
     <Container component="main" maxWidth="md" sx={{ py: 6 }}>
       <Typography component="h1" variant="h3" gutterBottom>
@@ -138,7 +178,7 @@ export default function OwnerMeetingTypesPage({
       {successMessage && (
         <Typography role="status">{successMessage}</Typography>
       )}
-      {actionError && !archiveCandidate && (
+      {actionError && !archiveCandidate && !deleteCandidate && (
         <Typography role="alert">{actionError}</Typography>
       )}
       {loadError ? (
@@ -190,19 +230,46 @@ export default function OwnerMeetingTypesPage({
                     >
                       Архивировать
                     </Button>
+                    <Button
+                      variant="outlined"
+                      color="error"
+                      disabled={pendingId === meetingType.id}
+                      onClick={() => {
+                        setDeleteCandidate(meetingType)
+                        setDeleteHasBookings(false)
+                        setActionError(undefined)
+                        setSuccessMessage(undefined)
+                      }}
+                    >
+                      Удалить
+                    </Button>
                   </Stack>
                 )}
                 {meetingType.status === 'archived' && (
-                  <Button
-                    variant="outlined"
-                    disabled={pendingId === meetingType.id}
-                    onClick={() => restoreMeetingType(meetingType)}
-                    sx={{ mt: 2 }}
-                  >
-                    {pendingId === meetingType.id
-                      ? 'Восстановление…'
-                      : 'Восстановить'}
-                  </Button>
+                  <Stack direction="row" spacing={1} sx={{ mt: 2 }}>
+                    <Button
+                      variant="outlined"
+                      disabled={pendingId === meetingType.id}
+                      onClick={() => restoreMeetingType(meetingType)}
+                    >
+                      {pendingId === meetingType.id
+                        ? 'Восстановление…'
+                        : 'Восстановить'}
+                    </Button>
+                    <Button
+                      variant="outlined"
+                      color="error"
+                      disabled={pendingId === meetingType.id}
+                      onClick={() => {
+                        setDeleteCandidate(meetingType)
+                        setDeleteHasBookings(false)
+                        setActionError(undefined)
+                        setSuccessMessage(undefined)
+                      }}
+                    >
+                      Удалить
+                    </Button>
+                  </Stack>
                 )}
               </CardContent>
             </Card>
@@ -248,6 +315,93 @@ export default function OwnerMeetingTypesPage({
           >
             {pendingId ? 'Архивирование…' : 'Архивировать'}
           </Button>
+        </DialogActions>
+      </Dialog>
+      <Dialog
+        open={deleteCandidate !== undefined}
+        onClose={() => {
+          if (!pendingId) {
+            setDeleteCandidate(undefined)
+            setDeleteHasBookings(false)
+          }
+        }}
+        aria-labelledby="delete-dialog-title"
+      >
+        <DialogTitle id="delete-dialog-title">
+          Удаление типа встречи
+        </DialogTitle>
+        <DialogContent>
+          <Typography gutterBottom>
+            Удаление «{deleteCandidate?.name}» необратимо.
+          </Typography>
+          <Typography gutterBottom>
+            Старые ссылки на этот тип встречи перестанут работать.
+          </Typography>
+          <Typography>
+            Удалить можно только тип без бронирований. Использованный тип можно
+            архивировать, сохранив историю встреч.
+          </Typography>
+          {deleteHasBookings && (
+            <>
+              <Typography role="alert" gutterBottom>
+                Нельзя удалить тип встречи: у него есть бронирования.
+              </Typography>
+              <Typography>
+                {deleteCandidate?.status === 'active'
+                  ? 'Чтобы скрыть тип от новых записей, архивируйте его отдельно. История встреч сохранится.'
+                  : 'Тип останется в архиве вместе с историей встреч.'}
+              </Typography>
+            </>
+          )}
+          {actionError && (
+            <Typography role="alert" sx={{ mt: 2 }}>
+              {actionError}
+            </Typography>
+          )}
+        </DialogContent>
+        <DialogActions>
+          {deleteHasBookings ? (
+            <>
+              <Button
+                onClick={() => {
+                  setDeleteCandidate(undefined)
+                  setDeleteHasBookings(false)
+                }}
+              >
+                {deleteCandidate?.status === 'archived' ? 'Закрыть' : 'Отмена'}
+              </Button>
+              {deleteCandidate?.status === 'active' && (
+                <Button
+                  variant="contained"
+                  onClick={() => {
+                    setArchiveCandidate(deleteCandidate)
+                    setDeleteCandidate(undefined)
+                    setDeleteHasBookings(false)
+                    setActionError(undefined)
+                  }}
+                >
+                  Архивировать
+                </Button>
+              )}
+            </>
+          ) : (
+            <>
+              <Button
+                disabled={pendingId !== undefined}
+                onClick={() => setDeleteCandidate(undefined)}
+              >
+                Отмена
+              </Button>
+              <Button
+                variant="contained"
+                color="error"
+                disabled={pendingId !== undefined}
+                onClick={deleteMeetingType}
+              >
+                {pendingId ? 'Удаление…' : 'Удалить'}
+              </Button>
+            </>
+          )}
         </DialogActions>
       </Dialog>
     </Container>

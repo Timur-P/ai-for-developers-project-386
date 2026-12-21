@@ -189,6 +189,22 @@ export async function restoreOwnerMeetingType(
   return data
 }
 
+export async function deleteOwnerMeetingType(
+  id: string,
+  csrfToken: string,
+): Promise<void> {
+  const { error, response } = await client.DELETE(
+    '/api/owner/meeting-types/{id}',
+    {
+      params: {
+        path: { id },
+        header: { Origin: window.location.origin, 'X-CSRF-Token': csrfToken },
+      },
+    },
+  )
+  if (error) throw apiError(response.status, error)
+}
+
 export async function createOwnerMeetingType(
   input: OwnerMeetingTypeInput,
   csrfToken: string,
