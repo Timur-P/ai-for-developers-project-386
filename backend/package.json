@@ -7,7 +7,8 @@
     "build": "tsc -p tsconfig.json && cp -R src/migrations dist/migrations",
     "start": "node dist/server.js",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "test:race": "vitest run --config vitest.race.config.ts"
   },
   "dependencies": {
     "@fastify/cors": "11.4.3",

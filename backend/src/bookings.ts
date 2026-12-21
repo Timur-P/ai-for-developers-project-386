@@ -29,6 +29,30 @@ export class BookingError extends Error {
   }
 }
 
+function temporaryUnavailable() {
+  return new BookingError(
+    503,
+    'TEMPORARY_UNAVAILABLE',
+    'Хранилище временно недоступно. Повторите попытку',
+    undefined,
+    1,
+  )
+}
+
+function commitBooking(database: DatabaseSync) {
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    try {
+      database.exec('COMMIT')
+      return
+    } catch (error) {
+      if (!isSqliteBusy(error)) throw error
+      if (attempt === 2) {
+        throw temporaryUnavailable()
+      }
+    }
+  }
+}
+
 export function createBooking(
   database: DatabaseSync,
   request: CreateBookingRequest,
@@ -86,7 +110,7 @@ export function createBooking(
            VALUES (?, ?, ?)`,
         )
         .run(tokenHash, existing.booking_id, now)
-      database.exec('COMMIT')
+      commitBooking(database)
       transactionActive = false
       return {
         kind: 'replayed' as const,
@@ -218,7 +242,7 @@ export function createBooking(
          VALUES (?, ?, ?)`,
       )
       .run(tokenHash, bookingId, now)
-    database.exec('COMMIT')
+    commitBooking(database)
     transactionActive = false
 
     return {
@@ -286,13 +310,7 @@ export function createBookingWithRetry(
     } catch (error) {
       if (!isSqliteBusy(error)) throw error
       if (attempt === 2) {
-        throw new BookingError(
-          503,
-          'TEMPORARY_UNAVAILABLE',
-          'Хранилище временно недоступно. Повторите попытку',
-          undefined,
-          1,
-        )
+        throw temporaryUnavailable()
       }
     }
   }
