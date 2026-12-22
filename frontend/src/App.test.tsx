@@ -50,6 +50,12 @@ const catalog: MeetingType[] = [
 ]
 
 beforeEach(() => {
+  const original = Intl.DateTimeFormat.prototype.resolvedOptions
+  vi.spyOn(Intl.DateTimeFormat.prototype, 'resolvedOptions').mockImplementation(
+    function (this: Intl.DateTimeFormat) {
+      return { ...original.call(this), timeZone: 'Europe/Moscow' }
+    },
+  )
   getConfirmationMock.mockResolvedValue({
     meetingType: {
       name: 'Знакомство',
@@ -80,6 +86,7 @@ afterEach(() => {
   getMeetingTypesMock.mockReset()
   getMeetingTypeMock.mockReset()
   getMeetingTypeSlotsMock.mockReset()
+  vi.restoreAllMocks()
   window.history.replaceState({}, '', '/')
 })
 
