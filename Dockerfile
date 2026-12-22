@@ -1,37 +1,42 @@
-FROM node:22.20.0-alpine AS deps
+FROM node:22.20.0-alpine AS dependencies
 WORKDIR /app
-COPY package.json package-lock.json* ./
-COPY frontend/package.json frontend/package.json
+COPY package.json package-lock.json ./
 COPY backend/package.json backend/package.json
+COPY frontend/package.json frontend/package.json
 RUN npm ci
 
-FROM node:22.20.0-alpine AS frontend-build
+FROM node:22.20.0-alpine AS build
 WORKDIR /app
-COPY --from=deps /app /app
-COPY frontend frontend
-COPY shared shared
+COPY --from=dependencies /app/node_modules ./node_modules
+COPY package.json package-lock.json ./
+COPY backend/package.json backend/package.json
+COPY frontend/package.json frontend/package.json
 COPY openapi openapi
-COPY tspconfig.yaml tspconfig.yaml
-RUN npm run openapi:typespec && npm run openapi:client && npm run build -w frontend
-
-FROM node:22.20.0-alpine AS backend-build
-WORKDIR /app
-COPY --from=deps /app /app
-COPY backend backend
 COPY shared shared
-RUN npm run build -w backend
+COPY backend backend
+COPY frontend frontend
+COPY tspconfig.yaml ./
+RUN npm run build
 
-FROM node:22.20.0-alpine AS runtime
+FROM node:22.20.0-alpine AS production-dependencies
 WORKDIR /app
-COPY --from=frontend-build /app/frontend/dist /app/frontend/dist
-COPY --from=backend-build /app/backend/dist /app/backend/dist
-COPY --from=backend-build /app/shared /app/shared
-COPY --from=backend-build /app/node_modules /app/node_modules
+COPY package.json package-lock.json ./
+COPY backend/package.json backend/package.json
+COPY frontend/package.json frontend/package.json
+RUN npm ci --omit=dev --workspace=backend --include-workspace-root=false \
+    && npm cache clean --force
 
-ENV FRONTEND_DIST=/app/frontend/dist
-ENV NODE_ENV=production
-ENV PORT=3000
-
+FROM node:22.20.0-alpine AS production
+WORKDIR /app
+ENV PORT=3000 \
+    DATABASE_PATH=:memory: \
+    FRONTEND_DIST=/app/frontend/dist
+COPY --from=production-dependencies --chown=node:node /app/node_modules ./node_modules
+COPY --from=build --chown=node:node /app/backend/package.json ./backend/package.json
+COPY --from=build --chown=node:node /app/backend/dist ./backend/dist
+COPY --from=build --chown=node:node /app/frontend/dist ./frontend/dist
+COPY --from=build --chown=node:node /app/shared ./shared
+RUN mkdir -p /app/data && chown node:node /app/data
+USER node
 EXPOSE 3000
-
-CMD ["node", "/app/backend/dist/server.js"]
+CMD ["node", "backend/dist/server.js"]
