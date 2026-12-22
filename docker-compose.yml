@@ -4,6 +4,7 @@ services:
     ports:
       - "${APP_PORT:-3000}:3000"
     environment:
+      NODE_ENV: production
       FRONTEND_DIST: /app/frontend/dist
       DATABASE_PATH: /app/data/calendar.sqlite
       OWNER_LOGIN: ${OWNER_LOGIN:-}

@@ -44,6 +44,12 @@ Single-context layout with a root `GLOSSARY.md` and `docs/adr/`. See `docs/agent
 - `npm run typecheck -w backend` — проверка типов без генерации JS.
 - Healthcheck: `GET http://localhost:3000/health` → `200 {"status":"ok"}`.
 
+### Docker
+- `docker build -t call-calendar .` — сборка единого образа с production-сборками frontend и backend.
+- `docker run --rm -p 3000:3000 -e PORT=3000 call-calendar` — запуск приложения на `http://localhost:3000`.
+- В образе по умолчанию используются `PORT=3000` и `DATABASE_PATH=:memory:`; внешние сервисы и БД не требуются, данные хранятся в памяти процесса.
+- Проверки после запуска: `curl --fail http://localhost:3000/` и `curl --fail http://localhost:3000/health`.
+
 ## CI
 - `.github/workflows/check.yml` последовательно запускает `npm run build`, `npm run check`, `npm run test:race`, `npm run test:e2e` и `npm run test:docker` на Node.js 22.20.0 для pull request и push в `main`, предварительно устанавливая Playwright Chromium. Retry отключены, браузерные артефакты загружаются при падении.
 - `.github/workflows/hexlet-check.yml` запускается на каждый push/tag и вызывает `hexlet/project-action@release` с секретом `HEXLET_ID`. Не удалять и не редактировать.
