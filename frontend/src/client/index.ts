@@ -1,5 +1,39 @@
-import createClient from 'openapi-fetch'
-import type { components, paths } from './api'
+import {
+  archiveOwnerMeetingType as archiveOwnerMeetingTypeOperation,
+  createBooking as createBookingOperation,
+  createOwnerMeetingType as createOwnerMeetingTypeOperation,
+  createOwnerSession,
+  deleteOwnerMeetingType as deleteOwnerMeetingTypeOperation,
+  deleteOwnerSession,
+  getConfirmation as getConfirmationOperation,
+  getMeetingType as getMeetingTypeOperation,
+  getMeetingTypeSlots as getMeetingTypeSlotsOperation,
+  getOwnerAvailability as getOwnerAvailabilityOperation,
+  getOwnerMeetingType as getOwnerMeetingTypeOperation,
+  getOwnerSession as getOwnerSessionOperation,
+  listMeetingTypes,
+  listOwnerBookings,
+  listOwnerMeetingTypes,
+  replaceOwnerAvailability as replaceOwnerAvailabilityOperation,
+  restoreOwnerMeetingType as restoreOwnerMeetingTypeOperation,
+  updateOwnerMeetingType as updateOwnerMeetingTypeOperation,
+  updateOwnerPassword,
+} from './generated/sdk.gen'
+import type {
+  Availability,
+  AvailabilityInput,
+  AvailableSlots,
+  BookingConfirmation,
+  CreateBooking,
+  ErrorCode,
+  ErrorDetails,
+  FieldError,
+  OwnerBooking,
+  OwnerBookingCollection,
+  OwnerPassword,
+  OwnerSession,
+  PublicBooking,
+} from './generated/types.gen'
 import type {
   MeetingType,
   OwnerMeetingType,
@@ -7,13 +41,8 @@ import type {
   OwnerMeetingTypeUpdate,
 } from '../meetingTypes'
 
-export const client = createClient<paths>({
-  baseUrl: import.meta.env.VITE_API_URL || window.location.origin,
-  credentials: 'include',
-})
-
 export async function getMeetingTypes(): Promise<MeetingType[]> {
-  const { data, error } = await client.GET('/api/meeting-types')
+  const { data, error } = await listMeetingTypes()
 
   if (error || !data) {
     throw new Error('Failed to load meeting types')
@@ -22,17 +51,15 @@ export async function getMeetingTypes(): Promise<MeetingType[]> {
   return data.items
 }
 
-export type AvailableSlots = components['schemas']['AvailableSlots']
-export type CreateBookingInput = components['schemas']['CreateBooking']
-export type BookingConfirmation = components['schemas']['BookingConfirmation']
-export type PublicBooking = components['schemas']['PublicBooking']
+export type { AvailableSlots }
+export type CreateBookingInput = CreateBooking
+export type { BookingConfirmation, PublicBooking }
 
 export async function getConfirmation(token: string): Promise<PublicBooking> {
-  const { data, error, response } = await client.GET(
-    '/api/confirmations/{token}',
-    { params: { path: { token } } },
-  )
-  if (error || !data) throw apiError(response.status, error)
+  const { data, error, response } = await getConfirmationOperation({
+    path: { token },
+  })
+  if (error || !data) throw apiError(response?.status ?? 0, error)
   return data
 }
 
@@ -40,20 +67,19 @@ export async function createBooking(
   idempotencyKey: string,
   input: CreateBookingInput,
 ): Promise<BookingConfirmation> {
-  const { data, error, response } = await client.POST('/api/bookings', {
-    params: { header: { 'Idempotency-Key': idempotencyKey } },
+  const { data, error, response } = await createBookingOperation({
+    headers: { 'Idempotency-Key': idempotencyKey },
     body: input,
   })
-  if (error || !data) throw apiError(response.status, error, response)
+  if (error || !data) throw apiError(response?.status ?? 0, error, response)
   return data
 }
 
 export async function getMeetingType(id: string): Promise<MeetingType> {
-  const { data, error, response } = await client.GET(
-    '/api/meeting-types/{meetingTypeId}',
-    { params: { path: { meetingTypeId: id } } },
-  )
-  if (error || !data) throw apiError(response.status, error)
+  const { data, error, response } = await getMeetingTypeOperation({
+    path: { meetingTypeId: id },
+  })
+  if (error || !data) throw apiError(response?.status ?? 0, error)
   return data
 }
 
@@ -61,36 +87,32 @@ export async function getMeetingTypeSlots(
   meetingTypeId: string,
   timeZone: string,
 ): Promise<AvailableSlots> {
-  const { data, error, response } = await client.GET(
-    '/api/meeting-types/{meetingTypeId}/slots',
-    { params: { path: { meetingTypeId }, query: { timeZone } } },
-  )
-  if (error || !data) throw apiError(response.status, error)
+  const { data, error, response } = await getMeetingTypeSlotsOperation({
+    path: { meetingTypeId },
+    query: { timeZone },
+  })
+  if (error || !data) throw apiError(response?.status ?? 0, error)
   return data
 }
 
-export type OwnerSession = components['schemas']['OwnerSession']
-export type Availability = components['schemas']['Availability']
-export type AvailabilityInput = components['schemas']['AvailabilityInput']
-export type OwnerBooking = components['schemas']['OwnerBooking']
-export type OwnerBookingCollection =
-  components['schemas']['OwnerBookingCollection']
+export type { OwnerSession, Availability, AvailabilityInput }
+export type { OwnerBooking, OwnerBookingCollection }
 export type OwnerBookingView = 'upcoming' | 'past'
 
 export async function getOwnerBookings(
   view: OwnerBookingView,
   cursor?: string,
 ): Promise<OwnerBookingCollection> {
-  const { data, error, response } = await client.GET('/api/owner/bookings', {
-    params: { query: { view, ...(cursor ? { cursor } : {}) } },
+  const { data, error, response } = await listOwnerBookings({
+    query: { view, ...(cursor ? { cursor } : {}) },
   })
-  if (error || !data) throw apiError(response.status, error)
+  if (error || !data) throw apiError(response?.status ?? 0, error)
   return data
 }
 
 export async function getOwnerAvailability(): Promise<Availability> {
-  const { data, error, response } = await client.GET('/api/owner/availability')
-  if (error || !data) throw apiError(response.status, error)
+  const { data, error, response } = await getOwnerAvailabilityOperation()
+  if (error || !data) throw apiError(response?.status ?? 0, error)
   return data
 }
 
@@ -98,41 +120,34 @@ export async function replaceOwnerAvailability(
   csrfToken: string,
   availability: AvailabilityInput,
 ): Promise<Availability> {
-  const { data, error, response } = await client.PUT(
-    '/api/owner/availability',
-    {
-      params: {
-        header: {
-          Origin: window.location.origin,
-          'X-CSRF-Token': csrfToken,
-        },
-      },
-      body: availability,
+  const { data, error, response } = await replaceOwnerAvailabilityOperation({
+    headers: {
+      Origin: window.location.origin,
+      'X-CSRF-Token': csrfToken,
     },
-  )
-  if (error || !data) throw apiError(response.status, error)
+    body: availability,
+  })
+  if (error || !data) throw apiError(response?.status ?? 0, error)
   return data
 }
 
 export async function getOwnerMeetingTypes(
   status: 'active' | 'archived',
 ): Promise<OwnerMeetingType[]> {
-  const { data, error, response } = await client.GET(
-    '/api/owner/meeting-types',
-    { params: { query: { status } } },
-  )
-  if (error || !data) throw apiError(response.status, error)
+  const { data, error, response } = await listOwnerMeetingTypes({
+    query: { status },
+  })
+  if (error || !data) throw apiError(response?.status ?? 0, error)
   return data.items
 }
 
 export async function getOwnerMeetingType(
   id: string,
 ): Promise<OwnerMeetingType> {
-  const { data, error, response } = await client.GET(
-    '/api/owner/meeting-types/{id}',
-    { params: { path: { id } } },
-  )
-  if (error || !data) throw apiError(response.status, error)
+  const { data, error, response } = await getOwnerMeetingTypeOperation({
+    path: { id },
+  })
+  if (error || !data) throw apiError(response?.status ?? 0, error)
   return data
 }
 
@@ -141,17 +156,12 @@ export async function updateOwnerMeetingType(
   input: OwnerMeetingTypeUpdate,
   csrfToken: string,
 ): Promise<OwnerMeetingType> {
-  const { data, error, response } = await client.PATCH(
-    '/api/owner/meeting-types/{id}',
-    {
-      params: {
-        path: { id },
-        header: { Origin: window.location.origin, 'X-CSRF-Token': csrfToken },
-      },
-      body: input,
-    },
-  )
-  if (error || !data) throw apiError(response.status, error)
+  const { data, error, response } = await updateOwnerMeetingTypeOperation({
+    path: { id },
+    headers: { Origin: window.location.origin, 'X-CSRF-Token': csrfToken },
+    body: input,
+  })
+  if (error || !data) throw apiError(response?.status ?? 0, error)
   return data
 }
 
@@ -159,16 +169,11 @@ export async function archiveOwnerMeetingType(
   id: string,
   csrfToken: string,
 ): Promise<OwnerMeetingType> {
-  const { data, error, response } = await client.POST(
-    '/api/owner/meeting-types/{id}/archive',
-    {
-      params: {
-        path: { id },
-        header: { Origin: window.location.origin, 'X-CSRF-Token': csrfToken },
-      },
-    },
-  )
-  if (error || !data) throw apiError(response.status, error)
+  const { data, error, response } = await archiveOwnerMeetingTypeOperation({
+    path: { id },
+    headers: { Origin: window.location.origin, 'X-CSRF-Token': csrfToken },
+  })
+  if (error || !data) throw apiError(response?.status ?? 0, error)
   return data
 }
 
@@ -176,16 +181,11 @@ export async function restoreOwnerMeetingType(
   id: string,
   csrfToken: string,
 ): Promise<OwnerMeetingType> {
-  const { data, error, response } = await client.POST(
-    '/api/owner/meeting-types/{id}/restore',
-    {
-      params: {
-        path: { id },
-        header: { Origin: window.location.origin, 'X-CSRF-Token': csrfToken },
-      },
-    },
-  )
-  if (error || !data) throw apiError(response.status, error)
+  const { data, error, response } = await restoreOwnerMeetingTypeOperation({
+    path: { id },
+    headers: { Origin: window.location.origin, 'X-CSRF-Token': csrfToken },
+  })
+  if (error || !data) throw apiError(response?.status ?? 0, error)
   return data
 }
 
@@ -193,32 +193,22 @@ export async function deleteOwnerMeetingType(
   id: string,
   csrfToken: string,
 ): Promise<void> {
-  const { error, response } = await client.DELETE(
-    '/api/owner/meeting-types/{id}',
-    {
-      params: {
-        path: { id },
-        header: { Origin: window.location.origin, 'X-CSRF-Token': csrfToken },
-      },
-    },
-  )
-  if (error) throw apiError(response.status, error)
+  const { error, response } = await deleteOwnerMeetingTypeOperation({
+    path: { id },
+    headers: { Origin: window.location.origin, 'X-CSRF-Token': csrfToken },
+  })
+  if (error) throw apiError(response?.status ?? 0, error)
 }
 
 export async function createOwnerMeetingType(
   input: OwnerMeetingTypeInput,
   csrfToken: string,
 ): Promise<OwnerMeetingType> {
-  const { data, error, response } = await client.POST(
-    '/api/owner/meeting-types',
-    {
-      params: {
-        header: { Origin: window.location.origin, 'X-CSRF-Token': csrfToken },
-      },
-      body: input,
-    },
-  )
-  if (error || !data) throw apiError(response.status, error)
+  const { data, error, response } = await createOwnerMeetingTypeOperation({
+    headers: { Origin: window.location.origin, 'X-CSRF-Token': csrfToken },
+    body: input,
+  })
+  if (error || !data) throw apiError(response?.status ?? 0, error)
   return data
 }
 
@@ -226,8 +216,8 @@ export class OwnerApiError extends Error {
   constructor(
     public readonly status: number,
     message: string,
-    public readonly fieldErrors: components['schemas']['FieldError'][] = [],
-    public readonly code?: components['schemas']['ErrorCode'],
+    public readonly fieldErrors: FieldError[] = [],
+    public readonly code?: ErrorCode,
     public readonly retryAfter?: number,
   ) {
     super(message)
@@ -251,7 +241,7 @@ function apiError(status: number, error: unknown, response?: Response) {
     'error' in error &&
     typeof error.error === 'object' &&
     error.error !== null
-      ? (error.error as components['schemas']['ErrorDetails'])
+      ? (error.error as ErrorDetails)
       : undefined
   return new OwnerApiError(
     status,
@@ -265,8 +255,8 @@ function apiError(status: number, error: unknown, response?: Response) {
 }
 
 export async function getOwnerSession(): Promise<OwnerSession> {
-  const { data, error, response } = await client.GET('/api/owner/session')
-  if (error || !data) throw apiError(response.status, error)
+  const { data, error, response } = await getOwnerSessionOperation()
+  if (error || !data) throw apiError(response?.status ?? 0, error)
   return data
 }
 
@@ -274,11 +264,11 @@ export async function loginOwner(
   login: string,
   password: string,
 ): Promise<OwnerSession> {
-  const { data, error, response } = await client.POST('/api/owner/session', {
-    params: { header: { Origin: window.location.origin } },
+  const { data, error, response } = await createOwnerSession({
+    headers: { Origin: window.location.origin },
     body: { login, password },
   })
-  if (error || !data) throw apiError(response.status, error)
+  if (error || !data) throw apiError(response?.status ?? 0, error)
   return data
 }
 
@@ -286,28 +276,24 @@ export async function changeOwnerPassword(
   currentPassword: string,
   newPassword: string,
   csrfToken: string,
-): Promise<components['schemas']['OwnerPassword']> {
-  const { data, error, response } = await client.PUT('/api/owner/password', {
-    params: {
-      header: {
-        Origin: window.location.origin,
-        'X-CSRF-Token': csrfToken,
-      },
+): Promise<OwnerPassword> {
+  const { data, error, response } = await updateOwnerPassword({
+    headers: {
+      Origin: window.location.origin,
+      'X-CSRF-Token': csrfToken,
     },
     body: { currentPassword, newPassword },
   })
-  if (error || !data) throw apiError(response.status, error)
+  if (error || !data) throw apiError(response?.status ?? 0, error)
   return data
 }
 
 export async function logoutOwner(csrfToken: string): Promise<void> {
-  const { error, response } = await client.DELETE('/api/owner/session', {
-    params: {
-      header: {
-        Origin: window.location.origin,
-        'X-CSRF-Token': csrfToken,
-      },
+  const { error, response } = await deleteOwnerSession({
+    headers: {
+      Origin: window.location.origin,
+      'X-CSRF-Token': csrfToken,
     },
   })
-  if (error) throw apiError(response.status, error)
+  if (error) throw apiError(response?.status ?? 0, error)
 }

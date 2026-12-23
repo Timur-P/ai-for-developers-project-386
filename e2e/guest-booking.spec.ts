@@ -5,6 +5,11 @@ const meetingType = {
   description: 'Проверка полного гостевого пути в production Chromium.',
   durationMinutes: 30,
 }
+const overlappingMeetingType = {
+  name: 'E2E Консультация с пересечением #36',
+  description: 'Другой тип встречи для проверки общего занятого интервала.',
+  durationMinutes: 60,
+}
 const guest = {
   name: 'Гость E2E #36',
   phone: '+79991234567',
@@ -34,6 +39,13 @@ test('гость создаёт встречу, а владелец видит �
     data: meetingType,
   })
   expect(meetingTypeResponse.status()).toBe(201)
+  const overlappingMeetingTypeResponse = await request.post(
+    '/api/owner/meeting-types',
+    { headers: ownerHeaders, data: overlappingMeetingType },
+  )
+  expect(overlappingMeetingTypeResponse.status()).toBe(201)
+  const createdOverlappingMeetingType =
+    await overlappingMeetingTypeResponse.json()
   const availabilityResponse = await request.put('/api/owner/availability', {
     headers: ownerHeaders,
     data: {
@@ -138,13 +150,28 @@ test('гость создаёт встречу, а владелец видит �
     `/api/confirmations/${confirmationToken}`,
   )
   expect(confirmationResponse.status()).toBe(200)
-  const confirmationPayload = JSON.stringify(await confirmationResponse.json())
+  const confirmation = await confirmationResponse.json()
+  const confirmationPayload = JSON.stringify(confirmation)
   for (const contact of Object.values(guest)) {
     expect(confirmationPayload).not.toContain(contact)
   }
   expect(confirmationPayload).not.toMatch(
     /[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}/i,
   )
+
+  const overlapResponse = await request.post('/api/bookings', {
+    headers: { 'Idempotency-Key': 'guest-e2e-36-cross-type-overlap' },
+    data: {
+      meetingTypeId: createdOverlappingMeetingType.id,
+      startAt: new Date(
+        Date.parse(confirmation.startAt) + 15 * 60_000,
+      ).toISOString(),
+      expectedDurationMinutes: overlappingMeetingType.durationMinutes,
+      guest,
+    },
+  })
+  expect(overlapResponse.status()).toBe(409)
+  expect((await overlapResponse.json()).error.code).toBe('SLOT_CONFLICT')
 
   await page.goto('/login')
   await page.getByRole('textbox', { name: 'Логин' }).fill(appServer.ownerLogin)

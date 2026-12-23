@@ -1,0 +1,24 @@
+services:
+  - type: web
+    name: call-calendar
+    runtime: docker
+    plan: free
+    healthCheckPath: /health
+    autoDeployTrigger: commit
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: APP_ORIGIN
+        value: https://call-calendar-vs84.onrender.com
+      - key: TRUST_PROXY
+        value: 'true'
+      - key: DATABASE_PATH
+        value: ':memory:'
+      - key: DEMO_MODE
+        value: 'true'
+      - key: OWNER_LOGIN
+        value: demo-owner
+      - key: OWNER_PASSWORD_HASH
+        value: $argon2id$v=19$m=19456,t=2,p=1$Zm3F4KjNlalSM1Yf2JbuHQ$2udAG42cH+0aBGvUqQwa+WC06VU2dbtDE6iBOrCDo9E
+      - key: CSRF_SECRET
+        generateValue: true

@@ -24,14 +24,12 @@ jobs:
         run: npm ci
       - name: Production build
         run: npm run build
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
       - name: Check
         run: npm run check
       - name: HTTP race tests
         run: npm run test:race
-      - name: Install Chromium
-        run: npx playwright install --with-deps chromium
-      - name: Browser E2E
-        run: npm run test:e2e
       - name: Upload browser artifacts
         if: failure()
         uses: actions/upload-artifact@v4

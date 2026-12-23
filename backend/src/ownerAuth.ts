@@ -25,6 +25,7 @@ export interface OwnerContext {
   owner?: OwnerOptions
   now: () => number
   secureCookies?: boolean
+  readOnly?: boolean
 }
 
 export interface AuthenticatedOwnerSession {
@@ -214,6 +215,22 @@ export function registerOwnerGuard(
       return
     }
     request.ownerSession = session
+
+    const isLogout =
+      pathname === '/api/owner/session' && request.method === 'DELETE'
+    if (
+      context.readOnly &&
+      !isLogout &&
+      !['GET', 'HEAD', 'OPTIONS'].includes(request.method)
+    ) {
+      reply.code(403).send({
+        error: {
+          code: 'OWNER_READ_ONLY',
+          message: 'На демостенде раздел владельца доступен только для чтения',
+        },
+      })
+      return
+    }
 
     if (!['GET', 'HEAD', 'OPTIONS'].includes(request.method)) {
       if (

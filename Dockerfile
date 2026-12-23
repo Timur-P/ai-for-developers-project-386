@@ -15,7 +15,7 @@ COPY openapi openapi
 COPY shared shared
 COPY backend backend
 COPY frontend frontend
-COPY tspconfig.yaml ./
+COPY tspconfig.yaml openapi-ts.config.ts ./
 RUN npm run build
 
 FROM node:22.20.0-alpine AS production-dependencies
