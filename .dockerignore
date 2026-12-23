@@ -11,4 +11,4 @@ playwright-report
 *.log
 .env
 .env.*
-frontend/src/client/api.d.ts
+frontend/src/client/generated

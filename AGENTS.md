@@ -20,7 +20,7 @@ Single-context layout with a root `GLOSSARY.md` and `docs/adr/`. See `docs/agent
 ## Стек
 - Backend: Node.js 22.20.0, Fastify 5, TypeScript. Исходники — `backend/src/`, точки входа — `src/server.ts` и `src/app.ts`.
 - Frontend: React + Vite + Material UI (MUI), инициализирован через Vite (React/TS).
-- Контракт API: TypeSpec → OpenAPI → openapi-typescript + openapi-fetch.
+- Контракт API: TypeSpec → OpenAPI → `@hey-api/openapi-ts` (типы, fetch-client и функции операций frontend SDK).
 - Прямые зависимости всех workspace фиксируются без `^`/`~`; общий lockfile npm workspaces — корневой `package-lock.json`.
 
 ## Команды
@@ -29,13 +29,18 @@ Single-context layout with a root `GLOSSARY.md` and `docs/adr/`. See `docs/agent
 - `npm run dev:server` — backend в watch-режиме на `http://localhost:3000`.
 - `npm run build` — генерация OpenAPI/SDK и production-сборка frontend/backend.
 - `npm run openapi:generate` — повторная генерация OpenAPI и frontend SDK из TypeSpec.
-- `npm run openapi:check` — генерация и проверка чистого diff для `openapi/openapi.yaml` и `frontend/src/client/api.d.ts`.
+- `npm run openapi:check` — генерация и проверка чистого diff для `openapi/openapi.yaml` и `frontend/src/client/generated/`.
 - `npm run lint` — ESLint и проверка форматирования Prettier для frontend/backend.
 - `npm run typecheck` — проверка чистой генерации OpenAPI/SDK и типов frontend/backend через `tsc`.
 - `npm run test` — Vitest для frontend и backend; unit, repository, API и jsdom UI-тесты.
 - `npm run test:e2e` — production-сборка и Playwright Chromium против настоящего backend с изолированными портами и файловой SQLite; требуется `npx playwright install chromium` после установки зависимостей.
 - `npm run test:docker` — сборка production-образа, HTTP health/homepage, создание данных через owner API, restart с тем же временным volume, проверка сохранности и полный cleanup.
 - `npm run check` — строго последовательный запуск `lint -> typecheck -> test -> test:e2e`; любая ошибка завершает команду с ненулевым кодом. Требуется предварительно установить Chromium через `npx playwright install chromium`; отдельные команды остаются доступны для отладки.
+
+### Генерация API
+- `openapi/openapi.yaml` и весь каталог `frontend/src/client/generated/` генерируются через `npm run openapi:generate` и не редактируются вручную. В generated входят типы, fetch-client и `sdk.gen.ts` с функциями операций.
+- Ручные файлы интеграции: `openapi-ts.config.ts`, `frontend/src/client/runtime.ts` и адаптер `frontend/src/client/index.ts`; адаптер вызывает только сгенерированные операции.
+- Для Fastify проверен `fastify-openapi-glue@4.13.0`: текущий OpenAPI успешно обрабатывается, генерация маршрутов/схем технически возможна. Она не подключена, поскольку требует отдельной миграции обработчиков, owner guard, CSRF и error envelope; подробности в `docs/adr/0011-api-contract.md`.
 
 ### Backend
 - `npm run dev -w backend` — запуск с перезагрузкой через `tsx watch`.

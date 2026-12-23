@@ -15,7 +15,7 @@ import {
   OwnerApiError,
 } from './client'
 import type { MeetingType } from './meetingTypes'
-import type { components } from './client/api'
+import type { AvailableSlots, BookingConfirmation } from './client'
 
 vi.mock('./client', async (importOriginal) => {
   const actual = await importOriginal<typeof import('./client')>()
@@ -26,8 +26,6 @@ vi.mock('./client', async (importOriginal) => {
     createBooking: vi.fn(),
   }
 })
-
-type AvailableSlots = components['schemas']['AvailableSlots']
 
 const getMeetingTypeSlotsMock = vi.mocked(getMeetingTypeSlots)
 const getMeetingTypeMock = vi.mocked(getMeetingType)
@@ -72,7 +70,7 @@ const availableSlots: AvailableSlots = {
   ],
 }
 
-const confirmation: components['schemas']['BookingConfirmation'] = {
+const confirmation: BookingConfirmation = {
   booking: {
     meetingType: {
       name: 'Знакомство',
@@ -254,12 +252,10 @@ describe('Шаг «Время» гостевого мастера', () => {
 describe('Шаги «Данные → Проверка»', () => {
   it('сохраняет контакты и слот при навигации, блокирует подтверждение и показывает успех без контактов', async () => {
     getMeetingTypeSlotsMock.mockResolvedValue(availableSlots)
-    let resolveBooking!: (
-      value: components['schemas']['BookingConfirmation'],
-    ) => void
+    let resolveBooking!: (value: BookingConfirmation) => void
     createBookingMock.mockImplementation(
       () =>
-        new Promise<components['schemas']['BookingConfirmation']>((resolve) => {
+        new Promise<BookingConfirmation>((resolve) => {
           resolveBooking = resolve
         }),
     )

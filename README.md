@@ -25,7 +25,7 @@
 
 - Node.js 22, Fastify, TypeScript.
 - React, Vite, Material UI (MUI).
-- TypeSpec → OpenAPI → openapi-typescript + openapi-fetch.
+- TypeSpec → OpenAPI → типизированный SDK на `@hey-api/openapi-ts`.
 
 ## Установка
 

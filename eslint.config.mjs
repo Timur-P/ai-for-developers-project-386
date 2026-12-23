@@ -11,13 +11,14 @@ export default defineConfig([
     '**/dist/**',
     '**/node_modules/**',
     '**/*.tsbuildinfo',
-    'frontend/src/client/api.d.ts',
+    'frontend/src/client/generated/**',
   ]),
   {
     files: [
       'backend/**/*.ts',
       'e2e/**/*.ts',
       'frontend/vite.config.ts',
+      'openapi-ts.config.ts',
       'playwright.config.ts',
       'shared/**/*.{mjs,mts}',
       'vitest.config.ts',
