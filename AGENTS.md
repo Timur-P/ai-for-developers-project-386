@@ -35,7 +35,7 @@ Single-context layout with a root `GLOSSARY.md` and `docs/adr/`. See `docs/agent
 - `npm run test` — Vitest для frontend и backend; unit, repository, API и jsdom UI-тесты.
 - `npm run test:e2e` — production-сборка и Playwright Chromium против настоящего backend с изолированными портами и файловой SQLite; требуется `npx playwright install chromium` после установки зависимостей.
 - `npm run test:docker` — сборка production-образа, HTTP health/homepage, создание данных через owner API, restart с тем же временным volume, проверка сохранности и полный cleanup.
-- `npm run check` — строго последовательный запуск `lint -> typecheck -> test`; любая ошибка завершает команду с ненулевым кодом.
+- `npm run check` — строго последовательный запуск `lint -> typecheck -> test -> test:e2e`; любая ошибка завершает команду с ненулевым кодом. Требуется предварительно установить Chromium через `npx playwright install chromium`; отдельные команды остаются доступны для отладки.
 
 ### Backend
 - `npm run dev -w backend` — запуск с перезагрузкой через `tsx watch`.
@@ -51,7 +51,7 @@ Single-context layout with a root `GLOSSARY.md` and `docs/adr/`. See `docs/agent
 - Проверки после запуска: `curl --fail http://localhost:3000/` и `curl --fail http://localhost:3000/health`.
 
 ## CI
-- `.github/workflows/check.yml` последовательно запускает `npm run build`, `npm run check`, `npm run test:race`, `npm run test:e2e` и `npm run test:docker` на Node.js 22.20.0 для pull request и push в `main`, предварительно устанавливая Playwright Chromium. Retry отключены, браузерные артефакты загружаются при падении.
+- `.github/workflows/check.yml` последовательно запускает `npm run build`, `npm run check` (включая Playwright), `npm run test:race` и `npm run test:docker` на Node.js 22.20.0 для pull request и push в `main`, предварительно устанавливая Playwright Chromium. Retry отключены, браузерные артефакты загружаются при падении.
 - `.github/workflows/hexlet-check.yml` запускается на каждый push/tag и вызывает `hexlet/project-action@release` с секретом `HEXLET_ID`. Не удалять и не редактировать.
 
 ## Правила для агента

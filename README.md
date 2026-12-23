@@ -48,9 +48,8 @@ Frontend доступен на http://localhost:5173, backend — на http://lo
 Проверки и production-сборка:
 
 ```bash
-npm run lint
-npm run typecheck
-npm test
+npx playwright install chromium
+npm run check
 npm run build
 ```
 
