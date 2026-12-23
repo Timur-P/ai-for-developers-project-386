@@ -5,6 +5,7 @@ import staticPlugin from '@fastify/static'
 import { existsSync } from 'node:fs'
 import path from 'node:path'
 import { openDatabase } from './database.js'
+import { seedDemoData } from './demo.js'
 import { registerApiContract } from './apiContract.js'
 import { resolveOwnerOptions, validateAppOrigin } from './config.js'
 import { healthRoutes } from './routes/health.js'
@@ -24,6 +25,7 @@ interface BuildAppOptions {
   nodeEnv?: string
   appOrigin?: string
   trustProxy?: boolean
+  demo?: boolean
   registerRoutes?: (app: FastifyInstance) => void
 }
 
@@ -34,6 +36,7 @@ export async function buildApp(options: BuildAppOptions = {}) {
     nodeEnv,
   )
   const owner = resolveOwnerOptions(options.owner, nodeEnv, appOrigin)
+  const demo = options.demo ?? process.env.DEMO_MODE === 'true'
   const production = nodeEnv === 'production'
   const app = Fastify({
     logger: options.logger ?? true,
@@ -42,6 +45,7 @@ export async function buildApp(options: BuildAppOptions = {}) {
     ajv: { customOptions: { removeAdditional: false } },
   })
   const database = openDatabase(options.databasePath)
+  if (demo) seedDemoData(database)
   const frontendDist =
     process.env.FRONTEND_DIST ??
     path.join(import.meta.dirname, '../../frontend/dist')
@@ -85,6 +89,7 @@ export async function buildApp(options: BuildAppOptions = {}) {
     owner,
     now: options.now ?? Date.now,
     secureCookies: production,
+    readOnly: demo,
   })
   app.register(ownerSessionRoutes, {
     database,
