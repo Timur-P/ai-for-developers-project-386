@@ -1,5 +1,20 @@
 # Changelog
 
+## [1.1.0](https://github.com/Timur-P/ai-for-developers-project-386/compare/v1.0.0...v1.1.0) (2026-12-24)
+
+
+### Features
+
+* генерировать операции frontend SDK из OpenAPI ([#15](https://github.com/Timur-P/ai-for-developers-project-386/issues/15)) ([45a026d](https://github.com/Timur-P/ai-for-developers-project-386/commit/45a026d275dbc69993bf2c5d33c2b7fc8e7a3031))
+* подготовить безопасный публичный демостенд ([#15](https://github.com/Timur-P/ai-for-developers-project-386/issues/15)) ([5b727e3](https://github.com/Timur-P/ai-for-developers-project-386/commit/5b727e3a13f7e66830afc3dacc3fe38d68bf9ebf))
+
+
+### Bug Fixes
+
+* остановить запрещённые owner-запросы в production ([7f49bed](https://github.com/Timur-P/ai-for-developers-project-386/commit/7f49bedf4d89e1e558ffc3da3dbf5ccfc5aaf08e))
+* остановить запрещённые owner-запросы в production ([#15](https://github.com/Timur-P/ai-for-developers-project-386/issues/15)) ([4af152d](https://github.com/Timur-P/ai-for-developers-project-386/commit/4af152dbbd9872d5fe5366d2643455e67c8ead48))
+* точечные доработки демостенда и проверок ([98da3f5](https://github.com/Timur-P/ai-for-developers-project-386/commit/98da3f5eaea99be3feeabf688161e86d130bd315))
+
 ## 1.0.0 (2026-12-23)
 
 
