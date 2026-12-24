@@ -142,4 +142,61 @@ describe('Деморежим публичного стенда', () => {
     })
     expect(logout.statusCode).toBe(204)
   })
+
+  it('не выполняет запрещённый обработчик после реального production HTTP-запроса', async () => {
+    const productionOrigin = 'https://calendar.example'
+    app = await buildApp({
+      databasePath,
+      logger: false,
+      demo: true,
+      nodeEnv: 'production',
+      appOrigin: productionOrigin,
+      trustProxy: true,
+      owner: {
+        login,
+        passwordHash: hashSync(password, { algorithm: Algorithm.Argon2id }),
+        csrfSecret: 'demo-csrf-secret-with-at-least-256-bits',
+        allowedOrigins: [productionOrigin],
+      },
+    })
+    const address = await app.listen({ port: 0, host: '127.0.0.1' })
+    const requestHeaders = {
+      origin: productionOrigin,
+      'x-forwarded-proto': 'https',
+      'content-type': 'application/json',
+    }
+    const loginResponse = await fetch(`${address}/api/owner/session`, {
+      method: 'POST',
+      headers: requestHeaders,
+      body: JSON.stringify({ login, password }),
+    })
+    expect(loginResponse.status).toBe(200)
+    const cookie = loginResponse.headers.get('set-cookie')!.split(';', 1)[0]
+    const session = (await loginResponse.json()) as { csrfToken: string }
+
+    const forbiddenName = 'Запрещённый production-тип'
+    const response = await fetch(`${address}/api/owner/meeting-types`, {
+      method: 'POST',
+      headers: {
+        ...requestHeaders,
+        cookie,
+        'x-csrf-token': session.csrfToken,
+      },
+      body: JSON.stringify({
+        name: forbiddenName,
+        description: 'Не должно попасть в БД',
+        durationMinutes: 30,
+      }),
+    })
+
+    expect(response.status).toBe(403)
+    expect(await response.json()).toMatchObject({
+      error: { code: 'OWNER_READ_ONLY' },
+    })
+    const catalog = await fetch(`${address}/api/meeting-types`, {
+      headers: { 'x-forwarded-proto': 'https' },
+    })
+    const { items } = (await catalog.json()) as { items: { name: string }[] }
+    expect(items.map((item) => item.name)).not.toContain(forbiddenName)
+  })
 })
