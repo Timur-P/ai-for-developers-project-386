@@ -162,7 +162,7 @@ function validCsrfToken(
 }
 
 export function rejectInvalidOrigin(reply: FastifyReply) {
-  reply.code(403).send({
+  return reply.code(403).send({
     error: {
       code: 'CSRF_INVALID',
       message: 'Некорректный источник запроса. Обновите страницу',
@@ -187,8 +187,7 @@ export function registerOwnerGuard(
       if (
         !context.owner.allowedOrigins.includes(request.headers.origin ?? '')
       ) {
-        rejectInvalidOrigin(reply)
-        return
+        return rejectInvalidOrigin(reply)
       }
       return
     }
@@ -196,23 +195,21 @@ export function registerOwnerGuard(
     const isSessionRead =
       pathname === '/api/owner/session' && request.method === 'GET'
     if (!context.owner) {
-      reply.code(401).send({
+      return reply.code(401).send({
         error: {
           code: 'UNAUTHENTICATED',
           message: 'Требуется вход владельца',
         },
       })
-      return
     }
     const session = authenticateOwner(request, context, !isSessionRead)
     if (!session) {
-      reply.code(401).send({
+      return reply.code(401).send({
         error: {
           code: 'UNAUTHENTICATED',
           message: 'Требуется вход владельца',
         },
       })
-      return
     }
     request.ownerSession = session
 
@@ -223,24 +220,22 @@ export function registerOwnerGuard(
       !isLogout &&
       !['GET', 'HEAD', 'OPTIONS'].includes(request.method)
     ) {
-      reply.code(403).send({
+      return reply.code(403).send({
         error: {
           code: 'OWNER_READ_ONLY',
           message: 'На демостенде раздел владельца доступен только для чтения',
         },
       })
-      return
     }
 
     if (!['GET', 'HEAD', 'OPTIONS'].includes(request.method)) {
       if (
         !context.owner!.allowedOrigins.includes(request.headers.origin ?? '')
       ) {
-        rejectInvalidOrigin(reply)
-        return
+        return rejectInvalidOrigin(reply)
       }
       if (!validCsrfToken(request, session, context.owner!.csrfSecret)) {
-        reply.code(403).send({
+        return reply.code(403).send({
           error: {
             code: 'CSRF_INVALID',
             message: 'Некорректный CSRF-токен. Обновите страницу',
